@@ -221,42 +221,6 @@ class VehicleForm(QDialog):
         "ST11": "VRP (Vendeur, Représentant et Placer)",
         "ST12": "Autre profession"
     }
-    
-    # def __init__(self, controller, contacts_list=None, current_user=None, data=None, mode="add", vehicle_to_edit=None):
-    #     super().__init__()
-      
-    #     self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
-    #     self.setAttribute(Qt.WA_TranslucentBackground)
-        
-    #     self.controller = controller
-    #     self.contacts = contacts_list or []
-    #     self.current_user = current_user
-    #     self.mode = mode
-    #     self.initial_data = data
-    #     self.vehicle_to_edit = vehicle_to_edit
-    #     self.vehicle_id = vehicle_to_edit.id if hasattr(vehicle_to_edit, 'id') else None
-    #     self.selected_cie_id = None
-    #     self.old_pos = None
-    #     self.is_maximized = False
-    #     self.normal_geometry = None
-    #     self.preselected_owner_id = data.get('owner_id') if data else None
-        
-    #     # Dictionnaire pour stocker les champs de garanties
-    #     self.garanties_widgets = {}
-        
-    #     self.setup_ui()
-
-    #     if vehicle_to_edit:
-    #         self.load_existing_data(vehicle_to_edit)
-
-    #     if self.initial_data:
-    #         self.fill_form(self.initial_data)
-        
-    #     if self.mode == "view":
-    #         self.freeze_ui()
-            
-    #     # Connecter les signaux pour les calculs automatiques
-    #     self._connect_signals()
 
     def __init__(self, controller, contacts_list=None, current_user=None, data=None, mode="add", vehicle_to_edit=None):
         super().__init__()
@@ -295,6 +259,9 @@ class VehicleForm(QDialog):
         if self.mode == "view":
             self.freeze_ui()
 
+        self._tarif_montants = {}
+        self._compagnie_reductions = {}
+
     def _connect_signals(self):
         """Connecte les signaux pour les calculs automatiques"""
         if hasattr(self, 'combo_zone'):
@@ -305,10 +272,22 @@ class VehicleForm(QDialog):
             self.combo_usage.currentTextChanged.connect(self.on_usage_changed)
         if hasattr(self, 'usage_input'):
             self.usage_input.textChanged.connect(self.on_power_changed)
+        
+        # ✅ Correction ici : on connecte le QDateEdit de début
         if hasattr(self, 'date_debut'):
             self.date_debut.dateChanged.connect(self.on_date_changed)
-        if hasattr(self, 'date_fin'):
-            self.date_fin.dateChanged.connect(self.on_date_changed)
+            
+        # ✅ Correction ici : on connecte le QSpinBox du nombre de mois
+        if hasattr(self, 'mois_spin'):
+            self.mois_spin.valueChanged.connect(self.on_date_changed)
+            
+        if hasattr(self, 'preset_combo'):
+            self.preset_combo.currentIndexChanged.connect(self.on_preset_changed)
+
+        if hasattr(self, 'code_tarif'):
+            self.code_tarif.currentTextChanged.connect(self.on_code_tarif_changed)
+        if hasattr(self, 'combo_fleet'):
+            self.combo_fleet.currentTextChanged.connect(self.on_code_tarif_changed)
 
     def on_zone_changed(self, zone):
         self.update_rc_calculation_async()
@@ -346,9 +325,49 @@ class VehicleForm(QDialog):
             
             self.calculate_pttc()
         
-    def on_date_changed(self):
+    def on_date_changed(self, *args):
+        """Recalcule les dates, la prorata et les garanties quand la date ou la durée change"""
+        self._update_date_fin()
         self.calculate_prorata()
         self.refresh_all_garanties()
+
+    def on_preset_changed(self, index):
+        """Met à jour le nombre de mois quand on sélectionne un preset"""
+        presets = {0: 3, 1: 6, 2: 12}
+        if index in presets:
+            self.mois_spin.blockSignals(True)
+            self.mois_spin.setValue(presets[index])
+            self.mois_spin.blockSignals(False)
+            self.on_date_changed()
+
+    def _update_date_fin(self):
+        """Calcule la date de fin (QDate) et le nombre de jours"""
+        if not hasattr(self, 'date_debut') or not hasattr(self, 'mois_spin'):
+            return
+            
+        from calendar import monthrange
+        from datetime import date
+        
+        # Date de début
+        debut = self.date_debut.date()
+        d_debut = date(debut.year(), debut.month(), debut.day())
+        
+        # Ajout des mois
+        mois = self.mois_spin.value()
+        total_months = d_debut.month - 1 + mois
+        year = d_debut.year + total_months // 12
+        month = total_months % 12 + 1
+        day = min(d_debut.day, monthrange(year, month)[1])
+        
+        d_fin = date(year, month, day)
+        
+        # Mise à jour de l'UI (QLabel)
+        if hasattr(self, 'date_fin'):
+            self.date_fin.setText(d_fin.strftime("%d/%m/%Y"))
+            
+        if hasattr(self, 'nbr_jour'):
+            nb_jours = (d_fin - d_debut).days
+            self.nbr_jour.setText(f"{nb_jours} jours")
 
     def _create_classification_tab(self):
         """Crée l'onglet de classification ASAC avec ScrollArea"""
@@ -643,15 +662,42 @@ class VehicleForm(QDialog):
                         self.code_tarif.setCurrentText(code)
                     break
 
+    # def calculate_prorata(self):
+    #     try:
+    #         d_debut = self.date_debut.date().toPython()
+    #         d_fin = self.date_fin.date().toPython()
+    #         nbr_jr = (max(0, (d_fin - d_debut).days))
+            
+    #         self.nbr_jour.setText(str(nbr_jr))
+    #         return nbr_jr / 365.0 if nbr_jr > 0 else 1
+    #     except Exception:
+    #         return 1
+
     def calculate_prorata(self):
         try:
-            d_debut = self.date_debut.date().toPython()
-            d_fin = self.date_fin.date().toPython()
-            nbr_jr = (max(0, (d_fin - d_debut).days))
+            from calendar import monthrange
+            from datetime import date
             
-            self.nbr_jour.setText(str(nbr_jr))
+            debut = self.date_debut.date()
+            d_debut = date(debut.year(), debut.month(), debut.day())
+            
+            # On recalcule la date de fin à partir des mois
+            mois = self.mois_spin.value()
+            total_months = d_debut.month - 1 + mois
+            year = d_debut.year + total_months // 12
+            month = total_months % 12 + 1
+            day = min(d_debut.day, monthrange(year, month)[1])
+            d_fin = date(year, month, day)
+            
+            nbr_jr = (d_fin - d_debut).days
+            
+            # Mise à jour du label si besoin
+            if hasattr(self, 'nbr_jour'):
+                self.nbr_jour.setText(f"{nbr_jr} jours")
+                
             return nbr_jr / 365.0 if nbr_jr > 0 else 1
-        except Exception:
+        except Exception as e:
+            print(f"Erreur calculate_prorata: {e}")
             return 1
 
     def setup_ui(self):
@@ -1580,7 +1626,6 @@ class VehicleForm(QDialog):
         except Exception as e:
             QMessageBox.warning(self, "Erreur", f"Erreur lors de la création: {str(e)}")
 
-
     def display_customer_details(self, row):
         """Affiche les détails du souscripteur sélectionné"""
         if row < 0:
@@ -1672,6 +1717,8 @@ class VehicleForm(QDialog):
                 color: {Colors.WHITE};
                 background: transparent;
             """)
+
+        self._load_compagnie_reductions(company)
         
         self.load_tarif_codes_async()
 
@@ -1764,6 +1811,31 @@ class VehicleForm(QDialog):
                 self.combo_fleet.addItem(str(libele_tarif), {"code": code_tarif, "libelle": libele_tarif})
                 self.combo_fleet.setCurrentIndex(self.combo_fleet.count() - 1)
 
+    def on_code_tarif_changed(self, *args):
+        """Recharge les montants de sinistres quand le code tarif change."""
+        code = self.code_tarif.currentText().strip() if hasattr(self, 'code_tarif') else ""
+        if not code or not self.selected_cie_id or not self.controller:
+            self._tarif_montants = {}
+            return
+
+        try:
+            tarif = self.controller.tarifs.get_tarif_by_compagnie_and_code(
+                self.selected_cie_id, code
+            )
+            if tarif:
+                self._tarif_montants = {
+                    k: float(getattr(tarif, f"mt_{k}", 0) or 0)
+                    for k in ['rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt']
+                }
+            else:
+                self._tarif_montants = {}
+        except Exception as e:
+            print(f"⚠️ Erreur chargement montants tarif: {e}")
+            self._tarif_montants = {}
+
+        # Rafraîchir les garanties déjà cochées
+        self.refresh_all_garanties()
+
     def _on_tarif_codes_error(self, error):
         get_global_loader().hide_loading()
         print(f"Erreur chargement tarifs: {error}")
@@ -1792,15 +1864,113 @@ class VehicleForm(QDialog):
             if checkbox and checkbox.isChecked():
                 self.update_garantie_price(key, 2)
 
+    # def update_garantie_price(self, key, state):
+    #     if not state:
+    #         return
+    #     garantie = self.garanties_widgets.get(key)
+    #     if not garantie:
+    #         return
+
+    #     try:
+    #         prorata = self.calculate_prorata()
+
+    #         if key == 'ipt':
+    #             current = garantie['montant_brut_input'].text().strip()
+    #             current = current.replace(" ", "").replace(",", ".")
+    #             try:
+    #                 current_val = float(current) if current else 0.0
+    #             except ValueError:
+    #                 current_val = 0.0
+
+    #             if current_val <= 0:
+    #                 default_brut = self.calculate_garantie_amount(key, prorata)
+    #                 garantie['montant_brut_input'].setText(
+    #                     f"{default_brut:,.0f}".replace(",", " ")
+    #                 )
+    #         else:
+    #             montant_brut = self.calculate_garantie_amount(key, prorata)
+    #             garantie['montant_brut_label'].setText(
+    #                 f"{montant_brut:,.0f} FCFA".replace(",", " ")
+    #             )
+
+    #         garantie['montant_brut_container'].setVisible(True)
+    #         garantie['taux'].setVisible(True)
+    #         garantie['montant_taux'].setVisible(True)
+    #         garantie['montant_net'].setVisible(True)
+
+    #         self.update_net_amount(key)
+    #         self.calculate_total_premium()
+    #     except Exception as e:
+    #         print(f"Erreur update_garantie_price({key}): {e}")
+
+    # def update_garantie_price(self, key, state):
+    #     if not state:
+    #         return
+    #     garantie = self.garanties_widgets.get(key)
+    #     if not garantie:
+    #         return
+
+    #     try:
+    #         prorata = self.calculate_prorata()
+
+    #         if key == 'ipt':
+    #             current = garantie['montant_brut_input'].text().strip()
+    #             current = current.replace(" ", "").replace(",", ".")
+    #             try:
+    #                 current_val = float(current) if current else 0.0
+    #             except ValueError:
+    #                 current_val = 0.0
+
+    #             if current_val <= 0:
+    #                 default_brut = self.calculate_garantie_amount(key, prorata)
+    #                 garantie['montant_brut_input'].setText(
+    #                     f"{default_brut:,.0f}".replace(",", " ")
+    #                 )
+    #         else:
+    #             montant_brut = self.calculate_garantie_amount(key, prorata)
+    #             garantie['montant_brut_label'].setText(
+    #                 f"{montant_brut:,.0f} FCFA".replace(",", " ")
+    #             )
+
+    #         # ✅ CORRECTION ICI : on ne gère plus 'montant_brut_container'
+    #         garantie['taux'].setVisible(True)
+    #         garantie['montant_taux'].setVisible(True)
+    #         garantie['montant_net'].setVisible(True)
+
+    #         self.update_net_amount(key)
+    #         self.calculate_total_premium()
+    #     except Exception as e:
+    #         print(f"Erreur update_garantie_price({key}): {e}")
+
     def update_garantie_price(self, key, state):
-        if not state:
-            return
         garantie = self.garanties_widgets.get(key)
         if not garantie:
             return
 
         try:
+            if not state:
+                # ✅ Si décoché, on remet les valeurs par défaut (tirets) et on cache les champs
+                if key == 'ipt':
+                    garantie['montant_brut_input'].setText("")
+                else:
+                    garantie['montant_brut_label'].setText("-")
+                
+                garantie['taux'].setText("0")
+                garantie['montant_taux'].setText("-")
+                garantie['montant_net'].setText("-")
+                
+                # On cache l'input du taux
+                garantie['taux'].setVisible(False)
+                
+                # On met à jour le total des primes
+                self.calculate_total_premium()
+                return
+
+            # Si coché, on affiche et on calcule
             prorata = self.calculate_prorata()
+            garantie['taux'].setVisible(True)
+            garantie['montant_taux'].setVisible(True)
+            garantie['montant_net'].setVisible(True)
 
             if key == 'ipt':
                 current = garantie['montant_brut_input'].text().strip()
@@ -1821,19 +1991,34 @@ class VehicleForm(QDialog):
                     f"{montant_brut:,.0f} FCFA".replace(",", " ")
                 )
 
-            garantie['montant_brut_container'].setVisible(True)
-            garantie['taux'].setVisible(True)
-            garantie['montant_taux'].setVisible(True)
-            garantie['montant_net'].setVisible(True)
-
             self.update_net_amount(key)
             self.calculate_total_premium()
+            
         except Exception as e:
             print(f"Erreur update_garantie_price({key}): {e}")
 
     def update_rc_calculation_async(self):
         """Met à jour le calcul de la RC en tâche de fond"""
         pass
+
+    def _load_compagnie_reductions(self, company):
+        """
+        Charge les 9 taux de réduction depuis l'objet Compagnie.
+        Si un taux est absent ou 0, on le laisse à 0 (le défaut codé en dur
+        dans calculate_garantie_amount prendra le relais).
+        """
+        try:
+            self._compagnie_reductions = {
+                k: float(getattr(company, f"red_{k}", 0) or 0)
+                for k in ['rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt']
+            }
+            print(f"✅ Réductions compagnie {company.nom}: {self._compagnie_reductions}")
+        except Exception as e:
+            print(f"⚠️ Erreur chargement réductions: {e}")
+            self._compagnie_reductions = {}
+
+        # Rafraîchir les garanties déjà cochées (pour appliquer les nouveaux taux)
+        self.refresh_all_garanties()
 
     # ============================================================
     # AUTRES MÉTHODES UTILITAIRES
@@ -1949,13 +2134,6 @@ class VehicleForm(QDialog):
                         self.asac_combo_cat.setCurrentIndex(i)
                         break
             
-            if hasattr(self, 'combo_cat') and vehicle.categorie:
-                for i in range(self.combo_cat.count()):
-                    item_text = self.combo_cat.itemText(i)
-                    if vehicle.categorie in item_text:
-                        self.combo_cat.setCurrentIndex(i)
-                        break
-            
             # Genre
             if hasattr(self, 'combo_genre') and vehicle.genre:
                 for i in range(self.combo_genre.count()):
@@ -2048,32 +2226,13 @@ class VehicleForm(QDialog):
             # ============================================================
             # 5. CODES TARIFAIRES
             # ============================================================
-            # if hasattr(self, 'code_tarif') and vehicle.code_tarif:
-            #     for i in range(self.code_tarif.count()):
-            #         item_text = self.code_tarif.itemText(i)
-            #         if vehicle.code_tarif in item_text or vehicle.code_tarif == item_text:
-            #             self.code_tarif.setCurrentIndex(i)
-            #             break
-            
-            # if hasattr(self, 'combo_fleet') and vehicle.libele_tarif:
-            #     for i in range(self.combo_fleet.count()):
-            #         item_text = self.combo_fleet.itemText(i)
-            #         if vehicle.libele_tarif in item_text or vehicle.libele_tarif == item_text:
-            #             self.combo_fleet.setCurrentIndex(i)
-            #             break
-            
-            # if hasattr(self, 'code_assure') and vehicle.code_assure:
-            #     self.code_assure.setText(vehicle.code_assure)
-
             self._pending_tarif_data = {
                 "code_tarif": getattr(vehicle, 'code_tarif', None) or "",
                 "libele_tarif": getattr(vehicle, 'libele_tarif', None) or "",
-                "code_assure": getattr(vehicle, 'code_assure', None) or "",
             }
 
-            if hasattr(self, 'code_assure'):
-                self.code_assure.setText(self._pending_tarif_data["code_assure"])
-            self._apply_pending_tarif_selection()
+            if hasattr(self, 'code_assure') and vehicle.code_assure:
+                self.code_assure.setText(vehicle.code_assure)
             # ============================================================
             # 6. PROPRIÉTAIRES (Souscripteur et Assuré)
             # ============================================================
@@ -2134,12 +2293,13 @@ class VehicleForm(QDialog):
             # ============================================================
             if hasattr(self, 'date_debut') and vehicle.date_debut:
                 self.date_debut.setDate(self._to_qdate(vehicle.date_debut))
-            
-            if hasattr(self, 'date_fin') and vehicle.date_fin:
-                self.date_fin.setDate(self._to_qdate(vehicle.date_fin))
-            
-            if hasattr(self, 'nbr_jour') and vehicle.nbr_jour:
-                self.nbr_jour.setText(str(vehicle.nbr_jour))
+                
+            # Si un nombre de mois est stocké, l'appliquer (facultatif si vous n'avez pas le champ)
+            if hasattr(self, 'mois_spin') and hasattr(vehicle, 'nb_mois') and vehicle.nb_mois:
+                self.mois_spin.setValue(vehicle.nb_mois)
+                
+            # ✅ Recalculer l'affichage de la date de fin et du nombre de jours
+            self._update_date_fin()
             
             # ============================================================
             # 11. FINANCES
@@ -2194,34 +2354,102 @@ class VehicleForm(QDialog):
             import traceback
             traceback.print_exc()
 
-    def _load_guarantee_values(self, vehicle):
-        """
-        Charge les valeurs des garanties depuis l'objet Vehicle.
+    # def _load_guarantee_values(self, vehicle):
+    #     """
+    #     Charge les valeurs des garanties depuis l'objet Vehicle.
         
-        Structure attendue :
-        - vehicle.guarantees            : VehicleGuarantee (montants bruts)
-        - vehicle.guarantee_reductions  : VehicleGuaranteeReduction (montants de réduction)
-        - vehicle.guarantee_rates       : VehicleGuaranteeRate (taux %)
-        - vehicle.guarantee_options     : VehicleGuaranteeOption (checkboxes)
-        - vehicle.fleet_guarantees      : VehicleFleetGuarantee (garanties flotte)
-        """
+    #     Structure attendue :
+    #     - vehicle.guarantees            : VehicleGuarantee (montants bruts)
+    #     - vehicle.guarantee_reductions  : VehicleGuaranteeReduction (montants de réduction)
+    #     - vehicle.guarantee_rates       : VehicleGuaranteeRate (taux %)
+    #     - vehicle.guarantee_options     : VehicleGuaranteeOption (checkboxes)
+    #     - vehicle.fleet_guarantees      : VehicleFleetGuarantee (garanties flotte)
+    #     """
+    #     try:
+    #         guarantees         = getattr(vehicle, 'guarantees', None)
+    #         reductions         = getattr(vehicle, 'guarantee_reductions', None)
+    #         rates              = getattr(vehicle, 'guarantee_rates', None)
+    #         options            = getattr(vehicle, 'guarantee_options', None)
+
+    #         # Mapping clé formulaire → nom d'attribut dans le modèle
+    #         mapping = {
+    #             'rc': 'rc',
+    #             'dr': 'dr',
+    #             'vol': 'vol',
+    #             'vb': 'vb',
+    #             'in': 'in_garantie',
+    #             'bris': 'bris',
+    #             'ar': 'ar',
+    #             'dta': 'dta',
+    #             'ipt': 'ipt',
+    #         }
+
+    #         for form_key, model_key in mapping.items():
+    #             if form_key not in self.garanties_widgets:
+    #                 continue
+
+    #             g = self.garanties_widgets[form_key]
+
+    #             valeur_brute = float(getattr(guarantees, model_key, 0) or 0) if guarantees else 0.0
+    #             valeur_taux  = float(getattr(rates, model_key, 0) or 0) if rates else 0.0
+    #             valeur_red   = float(getattr(reductions, model_key, 0) or 0) if reductions else 0.0
+
+    #             # Une garantie est "active" si elle a un montant brut > 0
+    #             if valeur_brute > 0:
+    #                 # 1. Cocher sans déclencher le handler
+    #                 g['checkbox'].blockSignals(True)
+    #                 g['checkbox'].setChecked(True)
+    #                 g['checkbox'].blockSignals(False)
+
+    #                 # 2. Configurer l'UI
+    #                 self.handle_garantie_click(form_key, Qt.CheckState.Checked.value)
+
+    #                 # 3. Récupérer les références fraîches (le widget IPT a pu être remplacé)
+    #                 g = self.garanties_widgets[form_key]
+
+    #                 # 4. Injecter les valeurs
+    #                 if form_key == 'ipt':
+    #                     g['montant_brut_input'].setText(
+    #                         f"{valeur_brute:,.0f}".replace(",", " ")
+    #                     )
+    #                     g['montant_brut_label'].hide()
+    #                     g['montant_brut_input'].show()
+    #                 else:
+    #                     g['montant_brut_label'].setText(
+    #                         f"{valeur_brute:,.0f} FCFA".replace(",", " ")
+    #                     )
+    #                     g['montant_brut_input'].hide()
+    #                     g['montant_brut_label'].show()
+
+    #                 g['taux'].setText(f"{valeur_taux:.0f}" if valeur_taux > 0 else "")
+    #                 g['montant_taux'].setText(f"{valeur_red:,.0f} FCFA".replace(",", " "))
+
+    #                 # Recalculer le net pour cohérence
+    #                 self.update_net_amount(form_key)
+    #             else:
+    #                 g['checkbox'].blockSignals(True)
+    #                 g['checkbox'].setChecked(False)
+    #                 g['checkbox'].blockSignals(False)
+    #                 # g['montant_brut_container'].setVisible(False)
+    #                 g['taux'].setVisible(False)
+    #                 g['montant_taux'].setVisible(False)
+    #                 g['montant_net'].setVisible(False)
+
+    #     except Exception as e:
+    #         print(f"Erreur _load_guarantee_values: {e}")
+    #         import traceback
+    #         traceback.print_exc()
+
+    def _load_guarantee_values(self, vehicle):
         try:
             guarantees         = getattr(vehicle, 'guarantees', None)
             reductions         = getattr(vehicle, 'guarantee_reductions', None)
             rates              = getattr(vehicle, 'guarantee_rates', None)
-            options            = getattr(vehicle, 'guarantee_options', None)
-
-            # Mapping clé formulaire → nom d'attribut dans le modèle
+            
             mapping = {
-                'rc': 'rc',
-                'dr': 'dr',
-                'vol': 'vol',
-                'vb': 'vb',
-                'in': 'in_garantie',
-                'bris': 'bris',
-                'ar': 'ar',
-                'dta': 'dta',
-                'ipt': 'ipt',
+                'rc': 'rc', 'dr': 'dr', 'vol': 'vol', 'vb': 'vb',
+                'in': 'in_garantie', 'bris': 'bris', 'ar': 'ar',
+                'dta': 'dta', 'ipt': 'ipt',
             }
 
             for form_key, model_key in mapping.items():
@@ -2234,47 +2462,45 @@ class VehicleForm(QDialog):
                 valeur_taux  = float(getattr(rates, model_key, 0) or 0) if rates else 0.0
                 valeur_red   = float(getattr(reductions, model_key, 0) or 0) if reductions else 0.0
 
-                # Une garantie est "active" si elle a un montant brut > 0
                 if valeur_brute > 0:
                     # 1. Cocher sans déclencher le handler
                     g['checkbox'].blockSignals(True)
                     g['checkbox'].setChecked(True)
                     g['checkbox'].blockSignals(False)
 
-                    # 2. Configurer l'UI
-                    self.handle_garantie_click(form_key, Qt.CheckState.Checked.value)
-
-                    # 3. Récupérer les références fraîches (le widget IPT a pu être remplacé)
-                    g = self.garanties_widgets[form_key]
+                    # 2. Mettre à jour l'UI directement sans passer par handle_garantie_click
+                    self.update_garantie_price(form_key, Qt.CheckState.Checked.value)
 
                     # 4. Injecter les valeurs
                     if form_key == 'ipt':
+                        # Pour l'IPT, l'input existe
                         g['montant_brut_input'].setText(
                             f"{valeur_brute:,.0f}".replace(",", " ")
                         )
                         g['montant_brut_label'].hide()
                         g['montant_brut_input'].show()
                     else:
+                        # Pour les autres, l'input est None, on ne touche qu'au label
                         g['montant_brut_label'].setText(
                             f"{valeur_brute:,.0f} FCFA".replace(",", " ")
                         )
-                        g['montant_brut_input'].hide()
+                        # ✅ On vérifie que l'input existe avant de le cacher
+                        if g.get('montant_brut_input') is not None:
+                            g['montant_brut_input'].hide()
                         g['montant_brut_label'].show()
 
                     g['taux'].setText(f"{valeur_taux:.0f}" if valeur_taux > 0 else "")
                     g['montant_taux'].setText(f"{valeur_red:,.0f} FCFA".replace(",", " "))
 
-                    # Recalculer le net pour cohérence
                     self.update_net_amount(form_key)
                 else:
                     g['checkbox'].blockSignals(True)
                     g['checkbox'].setChecked(False)
                     g['checkbox'].blockSignals(False)
-                    g['montant_brut_container'].setVisible(False)
-                    g['taux'].setVisible(False)
-                    g['montant_taux'].setVisible(False)
-                    g['montant_net'].setVisible(False)
-
+                    
+                    # ✅ L'appel suivant gère le masquage et affiche "-"
+                    self.update_garantie_price(form_key, Qt.CheckState.Unchecked.value)
+                    
         except Exception as e:
             print(f"Erreur _load_guarantee_values: {e}")
             import traceback
@@ -2399,7 +2625,9 @@ class VehicleForm(QDialog):
 
             # Charger les tarifs de la compagnie
             self.selected_cie_id = compagny.id
-            self.load_tarif_codes_async()
+
+            self._load_compagnie_reductions(compagny)
+
 
         except Exception as e:
             print(f"❌ Erreur chargement compagnie {compagny_id}: {e}")
@@ -2690,22 +2918,36 @@ class VehicleForm(QDialog):
             data["driver"] = {}
         
         # ============================================================
-        # DATES
+        # DATES (source de vérité : garantie_date_section si présente)
         # ============================================================
-        if hasattr(self, 'date_debut'):
-            data["date_debut"] = self.date_debut.date().toPython()
+        if hasattr(self, 'garantie_date_section'):
+            data["date_debut"] = self.garantie_date_section.get_date_debut().toPython()
+            data["date_fin"]   = self.garantie_date_section.get_date_fin().toPython()
+            data["nbr_jour"]   = self.garantie_date_section.get_nb_jours()
+            data["nb_mois"]    = self.garantie_date_section.get_nb_mois()
         else:
-            data["date_debut"] = None
-        
-        if hasattr(self, 'date_fin'):
-            data["date_fin"] = self.date_fin.date().toPython()
-        else:
-            data["date_fin"] = None
-        
-        if hasattr(self, 'nbr_jour'):
-            data["nbr_jour"] = self.get_int_value(self.nbr_jour)
-        else:
-            data["nbr_jour"] = 0
+            # fallback sur les anciens widgets
+            if hasattr(self, 'date_debut'):
+                data["date_debut"] = self.date_debut.date().toPython()
+                d_debut = self.date_debut.date().toPython()
+            else:
+                data["date_debut"] = None
+                d_debut = None
+
+            if d_debut and hasattr(self, 'mois_spin'):
+                from calendar import monthrange
+                mois = self.mois_spin.value()
+                total_months = d_debut.month - 1 + mois
+                year = d_debut.year + total_months // 12
+                month = total_months % 12 + 1
+                day = min(d_debut.day, monthrange(year, month)[1])
+                data["date_fin"] = date(year, month, day)
+                data["nbr_jour"] = (data["date_fin"] - d_debut).days
+                data["nb_mois"] = mois
+            else:
+                data["date_fin"] = None
+                data["nbr_jour"] = 0
+                data["nb_mois"] = 0
 
         # ============================================================
         # CONDUCTEUR - Préparer les données pour la table Driver
@@ -3333,6 +3575,9 @@ class VehicleForm(QDialog):
 
     def on_code_tarif_changed(self, code):
         """Charge les catégories liées au code tarif"""
+        self.combo_cat.clear()
+        self.combo_cat.addItem("", "")
+
         if code and self.selected_cie_id:
             self.load_tarif_categories_by_code_async(code)
 
@@ -3516,7 +3761,6 @@ class VehicleForm(QDialog):
         except Exception as e:
             print(f"❌ Erreur chargement contact {contact_id}: {e}")
 
-
     def _load_insured_for_list(self, insured_id, list_widget):
         """
         Charge l'assuré.
@@ -3584,7 +3828,7 @@ class VehicleForm(QDialog):
         if not garantie:
             return
 
-        container    = garantie['montant_brut_container']
+        # container    = garantie['montant_brut_container']
         label        = garantie['montant_brut_label']
         input_w      = garantie['montant_brut_input']
         taux_input   = garantie['taux']
@@ -3592,7 +3836,7 @@ class VehicleForm(QDialog):
         montant_net  = garantie['montant_net']
 
         if not is_checked:
-            container.setVisible(False)
+            # container.setVisible(False)
             taux_input.setVisible(False)
             montant_taux.setVisible(False)
             montant_net.setVisible(False)
@@ -3605,7 +3849,7 @@ class VehicleForm(QDialog):
             return
 
         # ── Activation ──
-        container.setVisible(True)
+        # container.setVisible(True)
         taux_input.setVisible(True)
         montant_taux.setVisible(True)
         montant_net.setVisible(True)
@@ -3701,356 +3945,548 @@ class VehicleForm(QDialog):
         except Exception as e:
             print(f"Erreur lors du calcul du total: {e}")
 
+    # def calculate_garantie_amount(self, key, prorata):
+    #     """
+    #     Calcule le montant brut d'une garantie
+        
+    #     Args:
+    #         key: Identifiant de la garantie
+    #         prorata: Facteur de prorata
+        
+    #     Returns:
+    #         float: Montant brut calculé
+    #     """
+    #     v_venale = self.get_float_value(self.val_venale)
+    #     v_neuf = self.get_float_value(self.val_neuf)
+        
+    #     if key == "rc":
+    #         return self.calculate_rc_brut() * prorata
+    #     elif key == "dr":
+    #         return (self.calculate_rc_brut() * prorata ) * 0.03 * prorata
+    #     elif key == "vol":
+    #         return v_venale * 0.02 * prorata
+    #     elif key == "vb":
+    #         return v_venale * 0.02 * prorata
+    #     elif key == "in":
+    #         return v_venale * 0.025 * prorata
+    #     elif key == "bris":
+    #         return v_neuf * 0.005 * prorata
+    #     elif key == "ar":
+    #         return v_venale * 0.75 * 0.03 * prorata
+    #     elif key == "dta":
+    #         return v_neuf * 0.05 * prorata
+    #     elif key == "ipt":
+    #         places = int(self.places_input.text()) if self.places_input.text().isdigit() else 5
+    #         if places <= 5:
+    #             return 7500 * prorata
+    #         else:
+    #             return (7500 * places / 5) * prorata
+    #     return 0
+
     def calculate_garantie_amount(self, key, prorata):
         """
-        Calcule le montant brut d'une garantie
-        
+        Calcule le montant brut d'une garantie.
+
+        Règles (interprétation A) :
+        - RC et IPT : pas de taux compagnie → calcul par défaut, prorata appliqué
+        - Les 7 autres garanties : si la compagnie a un taux red_<key> > 0,
+            il REMPLACE le coefficient par défaut.
+            Sinon, on garde le coefficient codé en dur.
+
+        Le prorata est TOUJOURS appliqué.
+
         Args:
-            key: Identifiant de la garantie
-            prorata: Facteur de prorata
-        
+            key: 'rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt'
+            prorata: Facteur de prorata (0..1)
+
         Returns:
             float: Montant brut calculé
         """
         v_venale = self.get_float_value(self.val_venale)
         v_neuf = self.get_float_value(self.val_neuf)
-        
+
+        # Taux de réduction de la compagnie (0 si absent → fallback sur défaut)
+        taux_cie = float(self._compagnie_reductions.get(key, 0) or 0)
+        # Coefficient exprimé en fraction (ex: 2% → 0.02)
+        coeff_cie = (taux_cie / 100.0) if taux_cie > 0 else None
+
+        # ---- RC : pas de taux compagnie ----
         if key == "rc":
             return self.calculate_rc_brut() * prorata
+
+        # ---- DR : coefficient compagnie ou défaut 3 % de la RC ----
         elif key == "dr":
-            return (self.calculate_rc_brut() * prorata ) * 0.03 * prorata
+            coeff = coeff_cie if coeff_cie is not None else 0.03
+            return (self.calculate_rc_brut() * prorata) * coeff * prorata
+
+        # ---- VOL : coefficient compagnie ou défaut 2 % de la valeur vénale ----
         elif key == "vol":
-            return v_venale * 0.02 * prorata
+            coeff = coeff_cie if coeff_cie is not None else 0.02
+            return v_venale * coeff * prorata
+
+        # ---- VB : coefficient compagnie ou défaut 2 % de la valeur vénale ----
         elif key == "vb":
-            return v_venale * 0.02 * prorata
+            coeff = coeff_cie if coeff_cie is not None else 0.02
+            return v_venale * coeff * prorata
+
+        # ---- IN : coefficient compagnie ou défaut 2,5 % de la valeur vénale ----
         elif key == "in":
-            return v_venale * 0.025 * prorata
+            coeff = coeff_cie if coeff_cie is not None else 0.025
+            return v_venale * coeff * prorata
+
+        # ---- BRIS : coefficient compagnie ou défaut 0,5 % de la valeur à neuf ----
         elif key == "bris":
-            return v_neuf * 0.005 * prorata
+            coeff = coeff_cie if coeff_cie is not None else 0.005
+            return v_neuf * coeff * prorata
+
+        # ---- AR : 75 % de la valeur vénale × coefficient (compagnie ou défaut 3 %) ----
         elif key == "ar":
-            return v_venale * 0.75 * 0.03 * prorata
+            base = v_venale * 0.75
+            coeff = coeff_cie if coeff_cie is not None else 0.03
+            return base * coeff * prorata
+
+        # ---- DTA : coefficient compagnie ou défaut 5 % de la valeur à neuf ----
         elif key == "dta":
-            return v_neuf * 0.05 * prorata
+            coeff = coeff_cie if coeff_cie is not None else 0.05
+            return v_neuf * coeff * prorata
+
+        # ---- IPT : pas de taux compagnie → forfait par place ----
         elif key == "ipt":
             places = int(self.places_input.text()) if self.places_input.text().isdigit() else 5
             if places <= 5:
                 return 7500 * prorata
             else:
                 return (7500 * places / 5) * prorata
+
         return 0
 
     def _create_guarantees_tab(self):
-        """Crée l'onglet des garanties avec ScrollArea"""
+        """Crée l'onglet Garanties selon le design exact de la capture"""
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.setContentsMargins(0, 0, 0, 0)
         
-        # ScrollArea pour tout le contenu
+        # ScrollArea pour le contenu
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
         scroll.setStyleSheet("""
             QScrollArea {
                 border: none;
-                background: transparent;
+                background: #f8fafc;
             }
             QScrollBar:vertical {
                 border: none;
-                background: #f1f2f6;
+                background: #f1f5f9;
                 width: 8px;
                 border-radius: 4px;
             }
             QScrollBar::handle:vertical {
-                background: #cbd5e0;
+                background: #cbd5e1;
                 border-radius: 4px;
                 min-height: 20px;
             }
             QScrollBar::handle:vertical:hover {
-                background: #3498db;
+                background: #94a3b8;
             }
         """)
         
         content_widget = QWidget()
         content_layout = QVBoxLayout(content_widget)
-        content_layout.setSpacing(20)
-        content_layout.setContentsMargins(25, 25, 25, 25)
+        content_layout.setSpacing(16)
+        content_layout.setContentsMargins(24, 24, 24, 24)
         
-        field_style = """
-            QLineEdit, QComboBox, QDateEdit {
-                border: 2px solid #e2e8f0;
+        # =====================================================================
+        # CARTE 1 : PARAMÈTRES DE LA GARANTIE (Dates & Durée)
+        # =====================================================================
+        card_dates = QFrame()
+        card_dates.setStyleSheet("""
+            QFrame {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
                 border-radius: 12px;
-                padding: 10px 14px;
-                background-color: white;
-                font-size: 13px;
-                color: #2d3748;
-                font-family: 'Segoe UI';
-            }
-            QLineEdit:focus, QComboBox:focus, QDateEdit:focus {
-                border-color: #3498db;
-                background-color: #f0f9ff;
             }
             QLabel {
-                color: #4a5568;
-                font-weight: 600;
-                font-size: 12px;
-                margin-bottom: 4px;
+                border: none;
+                background: transparent;
             }
-        """
+        """)
+        dates_layout = QGridLayout(card_dates)
+        dates_layout.setContentsMargins(20, 20, 20, 20)
+        dates_layout.setHorizontalSpacing(20)
+        dates_layout.setVerticalSpacing(12)
         
-        group_style = """
-            QGroupBox {
+        # Ligne 0 : Date de début
+        lbl_date_debut = QLabel("Date de début de garantie")
+        lbl_date_debut.setStyleSheet("color: #0f172a; font-size: 13px; font-weight: 600;")
+        dates_layout.addWidget(lbl_date_debut, 0, 0, 1, 2)
+        
+        self.date_debut = QDateEdit()
+        self.date_debut.setDisplayFormat("dd/MM/yyyy")
+        self.date_debut.setCalendarPopup(True)
+        self.date_debut.setDate(QDate.currentDate())
+        self.date_debut.setStyleSheet("""
+            QDateEdit {
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                padding: 8px 12px;
                 font-size: 14px;
-                font-weight: bold;
-                border: 2px solid #e2e8f0;
-                border-radius: 16px;
-                margin-top: 12px;
-                padding-top: 12px;
-                background: white;
+                font-weight: 600;
+                background: #ffffff;
+                color: #1e293b;
+                min-width: 150px;
             }
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                left: 20px;
-                padding: 0 12px 0 12px;
-                color: #2c3e50;
+        """)
+        dates_layout.addWidget(self.date_debut, 1, 0, 1, 2)
+        
+        # Ligne 2 : Durée de la garantie (Titre)
+        lbl_duree = QLabel("Durée de la garantie")
+        lbl_duree.setStyleSheet("color: #0f172a; font-size: 13px; font-weight: 600; margin-top: 8px;")
+        dates_layout.addWidget(lbl_duree, 2, 0, 1, 2)
+        
+        # Ligne 3 : Preset
+        lbl_preset = QLabel("Preset :")
+        lbl_preset.setStyleSheet("color: #0f172a; font-size: 13px;")
+        dates_layout.addWidget(lbl_preset, 3, 0)
+        
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItems(["Personnalisé", "3 mois", "6 mois", "12 mois", "24 mois", "36 mois"])
+        self.preset_combo.setStyleSheet("""
+            QComboBox {
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                padding: 8px 12px;
+                font-size: 13px;
+                background: #ffffff;
+                color: #1e293b;
+            }
+            QComboBox::drop-down { border: none; }
+        """)
+        dates_layout.addWidget(self.preset_combo, 3, 1)
+        
+        # Ligne 4 : Nombre de mois
+        lbl_mois = QLabel("Nombre de mois :")
+        lbl_mois.setStyleSheet("color: #0f172a; font-size: 13px;")
+        dates_layout.addWidget(lbl_mois, 4, 0)
+        
+        self.mois_spin = QSpinBox()
+        self.mois_spin.setRange(1, 120)
+        self.mois_spin.setValue(12)
+        self.mois_spin.setSuffix(" mois")
+        self.mois_spin.setStyleSheet("""
+            QSpinBox {
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                padding: 8px 12px;
+                font-size: 13px;
+                background: #ffffff;
+                color: #1e293b;
+            }
+        """)
+        dates_layout.addWidget(self.mois_spin, 4, 1)
+        
+        # Ajustement des proportions
+        dates_layout.setColumnStretch(0, 0)
+        dates_layout.setColumnStretch(1, 1)
+        
+        content_layout.addWidget(card_dates)
+        
+        # =====================================================================
+        # CARTE 2 : RÉSULTATS DU CALCUL (Jours & Date Fin)
+        # =====================================================================
+        res_layout = QHBoxLayout()
+        res_layout.setSpacing(16)
+        
+        # Box Jours
+        box_jours = QFrame()
+        box_jours.setStyleSheet("""
+            QFrame {
+                background: #e0f2fe;
+                border: 1px solid #bae6fd;
+                border-radius: 12px;
+            }
+            QLabel { border: none; background: transparent; }
+        """)
+        layout_jours = QVBoxLayout(box_jours)
+        layout_jours.setContentsMargins(16, 12, 16, 12)
+        layout_jours.setSpacing(4)
+        
+        lbl_jours_title = QLabel("NOMBRE DE JOURS")
+        lbl_jours_title.setStyleSheet("color: #0369a1; font-size: 11px; font-weight: 600; letter-spacing: 0.5px;")
+        self.nbr_jour = QLabel("365 jours")
+        self.nbr_jour.setStyleSheet("color: #0284c7; font-size: 20px; font-weight: 700;")
+        
+        layout_jours.addWidget(lbl_jours_title)
+        layout_jours.addWidget(self.nbr_jour)
+        res_layout.addWidget(box_jours, 1)
+        
+        # Box Date Fin
+        box_fin = QFrame()
+        box_fin.setStyleSheet("""
+            QFrame {
+                background: #e0f2fe;
+                border: 1px solid #bae6fd;
+                border-radius: 12px;
+            }
+            QLabel { border: none; background: transparent; }
+        """)
+        layout_fin = QVBoxLayout(box_fin)
+        layout_fin.setContentsMargins(16, 12, 16, 12)
+        layout_fin.setSpacing(4)
+        
+        lbl_fin_title = QLabel("DATE DE FIN")
+        lbl_fin_title.setStyleSheet("color: #0369a1; font-size: 11px; font-weight: 600; letter-spacing: 0.5px;")
+        self.date_fin = QLabel("18/11/2027")
+        self.date_fin.setStyleSheet("color: #0284c7; font-size: 20px; font-weight: 700;")
+        
+        layout_fin.addWidget(lbl_fin_title)
+        layout_fin.addWidget(self.date_fin)
+        res_layout.addWidget(box_fin, 1)
+        
+        content_layout.addLayout(res_layout)
+
+        # =====================================================================
+        # CARTE 3 : TARIFICATION (Code Tarif, Libellé, Catégorie, Code Assuré)
+        # =====================================================================
+        card_tarif = QFrame()
+        card_tarif.setStyleSheet("""
+            QFrame {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 12px;
+            }
+            QLabel { border: none; background: transparent; }
+        """)
+        tarif_layout = QGridLayout(card_tarif)
+        tarif_layout.setContentsMargins(20, 20, 20, 20)
+        tarif_layout.setHorizontalSpacing(20)
+        tarif_layout.setVerticalSpacing(12)
+        
+        field_style = """
+            QComboBox, QLineEdit {
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                padding: 8px 12px;
+                font-size: 13px;
+                background: #ffffff;
+                color: #1e293b;
             }
         """
         
-        # ============================================================
-        # GROUPE: INFORMATIONS TARIFAIRES
-        # ============================================================
-        group_tarif = QGroupBox("📋 Informations tarifaires")
-        group_tarif.setStyleSheet(group_style)
+        # Ligne 0
+        lbl_code_tarif = QLabel("📄 Code Tarif")
+        lbl_code_tarif.setStyleSheet("color: #334155; font-size: 13px; font-weight: 600;")
+        tarif_layout.addWidget(lbl_code_tarif, 0, 0)
         
-        tarif_layout = QGridLayout(group_tarif)
-        tarif_layout.setSpacing(15)
-        tarif_layout.setContentsMargins(25, 25, 25, 25)
+        lbl_libele = QLabel("📝 Libellé Tarif")
+        lbl_libele.setStyleSheet("color: #334155; font-size: 13px; font-weight: 600;")
+        tarif_layout.addWidget(lbl_libele, 0, 1)
         
-        # Code tarif
-        tarif_layout.addWidget(self._create_label("📋", "Code Tarif"), 0, 0)
+        # Ligne 1
         self.code_tarif = QComboBox()
         self.code_tarif.setStyleSheet(field_style)
-        self.code_tarif.setEditable(True)
-        self.code_tarif.setPlaceholderText("Code ministériel du tarif...")
         self.code_tarif.currentTextChanged.connect(self.on_code_tarif_changed)
         tarif_layout.addWidget(self.code_tarif, 1, 0)
         
-        # Libellé tarif
-        tarif_layout.addWidget(self._create_label("📝", "Libellé Tarif"), 0, 1)
         self.combo_fleet = QComboBox()
         self.combo_fleet.setStyleSheet(field_style)
-        self.combo_fleet.setEditable(True)
-        self.combo_fleet.setPlaceholderText("Ex: Tarif Standard, Tarif Premium...")
-        self.combo_fleet.currentTextChanged.connect(self.on_fleet_changed)
         tarif_layout.addWidget(self.combo_fleet, 1, 1)
         
-        # Catégorie
-        tarif_layout.addWidget(self._create_label("🏷️", "Catégorie *"), 2, 0)
+        # Ligne 2
+        lbl_cat = QLabel("🏷️ Catégorie <span style='color:#ef4444;'>*</span>")
+        lbl_cat.setStyleSheet("color: #334155; font-size: 13px; font-weight: 600;")
+        tarif_layout.addWidget(lbl_cat, 2, 0)
+        
+        lbl_assure = QLabel("🔍 Code Assuré")
+        lbl_assure.setStyleSheet("color: #334155; font-size: 13px; font-weight: 600;")
+        tarif_layout.addWidget(lbl_assure, 2, 1)
+        
+        # Ligne 3
         self.combo_cat = QComboBox()
         self.combo_cat.setStyleSheet(field_style)
-        self.combo_cat.setEditable(True)
         self.combo_cat.addItem("", "")
-        for code, label in self.ASAC_VEHICLE_CATEGORIES.items():
-            self.combo_cat.addItem(f"{code} - {label}", code)
         self.combo_cat.currentTextChanged.connect(self.on_category_changed)
         tarif_layout.addWidget(self.combo_cat, 3, 0)
         
-        # Code assuré
-        tarif_layout.addWidget(self._create_label("🏷️", "Code Assuré"), 2, 1)
         self.code_assure = QLineEdit()
         self.code_assure.setPlaceholderText("Code interne de l'assuré")
         self.code_assure.setStyleSheet(field_style)
         tarif_layout.addWidget(self.code_assure, 3, 1)
         
-        content_layout.addWidget(group_tarif)
+        content_layout.addWidget(card_tarif)
+
+        # =====================================================================
+        # CARTE 4 : TABLEAU DES GARANTIES
+        # =====================================================================
+        card_garanties = QFrame()
+        card_garanties.setStyleSheet("""
+            QFrame {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 12px;
+            }
+            QLabel { border: none; background: transparent; }
+        """)
+        garanties_layout = QVBoxLayout(card_garanties)
+        garanties_layout.setContentsMargins(20, 20, 20, 20)
+        garanties_layout.setSpacing(16)
         
-        # ============================================================
-        # GROUPE: GARANTIES
-        # ============================================================
-        group_garanties = QGroupBox("🛡️ Garanties & Cotisations")
-        group_garanties.setStyleSheet(group_style)
+        # Titre
+        title_layout = QHBoxLayout()
+        icon_shield = QLabel("🛡️")
+        icon_shield.setStyleSheet("font-size: 18px; color: #1e293b;")
+        lbl_title = QLabel("Garanties_Cotisations")
+        lbl_title.setStyleSheet("color: #0f172a; font-size: 16px; font-weight: 700;")
+        title_layout.addWidget(icon_shield)
+        title_layout.addWidget(lbl_title)
+        title_layout.addStretch()
+        garanties_layout.addLayout(title_layout)
         
-        garanties_layout = QGridLayout(group_garanties)
-        garanties_layout.setSpacing(12)
-        garanties_layout.setContentsMargins(25, 25, 25, 25)
+        # En-têtes
+        header_layout = QGridLayout()
+        header_layout.setContentsMargins(10, 0, 10, 10)
+        header_layout.setHorizontalSpacing(10)
         
-        # En-tête du tableau
-        headers = ["Garantie", "Code", "Montant Brut", "Taux %", "Réduction", "Montant Net"]
-        for col, header in enumerate(headers):
-            label = QLabel(header)
-            label.setStyleSheet("""
-                font-weight: 700;
-                color: #2c3e50;
-                font-size: 11px;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-            """)
-            garanties_layout.addWidget(label, 0, col)
-        
-        # Liste des garanties
-        garanties = [
-            ("rc", "RC", "Responsabilité Civile"),
-            ("dr", "DR", "Défense Recours"),
-            ("vol", "VOL", "Vol/Vol partie"),
-            ("vb", "VB", "Vol/Braquage"),
-            ("in", "INC", "Incendie"),
-            ("bris", "BG", "Bris de Glace"),
-            ("ar", "AR", "Assistance Réparation"),
-            ("dta", "DTA", "Dommages"),
-            ("ipt", "IPT", "Indiv. Personnes Transportées")
+        headers = [
+            ("GARANTIE", 0, 1), ("CODE", 1, 1), ("MONTANT BRUT", 2, 1),
+            ("TAUX %", 3, 1), ("RÉDUCTION", 4, 1), ("MONTANT NET", 5, 1)
         ]
         
-        for i, (key, code, label_text) in enumerate(garanties):
-            row = i + 1
+        for text, col, stretch in headers:
+            lbl = QLabel(text)
+            lbl.setStyleSheet("color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: 0.5px;")
+            if col >= 2:
+                lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            else:
+                lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            header_layout.addWidget(lbl, 0, col)
+            header_layout.setColumnStretch(col, stretch)
             
-            # Checkbox
-            checkbox = QCheckBox(label_text)
-            checkbox.setStyleSheet("""
-                QCheckBox {
-                    font-size: 12px;
-                    font-weight: 600;
-                    color: #4a5568;
-                    spacing: 8px;
-                }
+        garanties_layout.addLayout(header_layout)
+        
+        # Séparateur
+        sep = QFrame()
+        sep.setFixedHeight(1)
+        sep.setStyleSheet("background: #e2e8f0;")
+        garanties_layout.addWidget(sep)
+
+        # Lignes des garanties
+        self.garanties_widgets = {}
+        garanties_def = [
+            ('rc', 'Responsabilité Civile', 'RC'),
+            ('dr', 'Défense Recours', 'DR'),
+            ('vol', 'Vol/Vol partie', 'VOL'),
+            ('vb', 'Vol/Braquage', 'VB'),
+            ('in', 'Incendie', 'INC'),
+            ('bris', 'Bris de Glace', 'BG'),
+            ('ar', 'Assistance Réparation', 'AR'),
+            ('dta', 'Dommages', 'DTA'),
+            ('ipt', 'Indiv. Personnes Transportées', 'IPT'),
+        ]
+
+        for idx, (key, nom, code) in enumerate(garanties_def):
+            row_frame = QFrame()
+            # Style zébré subtil
+            bg_color = "#ffffff" if idx % 2 == 0 else "#f8fafc"
+            row_frame.setStyleSheet(f"QFrame {{ background: {bg_color}; border: none; border-bottom: 1px solid #f1f5f9; }}")
+            
+            row_layout = QGridLayout(row_frame)
+            row_layout.setContentsMargins(10, 8, 10, 8)
+            row_layout.setHorizontalSpacing(10)
+            
+            # 0: Checkbox
+            chk = QCheckBox()
+            chk.setChecked(False)
+            chk.setStyleSheet("""
                 QCheckBox::indicator {
-                    width: 18px;
-                    height: 18px;
+                    width: 20px; height: 20px;
                     border-radius: 4px;
-                    border: 2px solid #cbd5e0;
+                    border: 1px solid #cbd5e1;
+                    background: #ffffff;
                 }
                 QCheckBox::indicator:checked {
-                    background-color: #3498db;
-                    border-color: #3498db;
+                    background: #2563eb;
+                    border: 1px solid #2563eb;
+                    image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwb2x5bGluZSBwb2ludHM9IjIwIDYgOSAxNyA0IDEyIj48L3BvbHlsaW5lPjwvc3ZnPg==);
                 }
             """)
+            chk.stateChanged.connect(lambda state, k=key: self.update_garantie_price(k, state))
+            row_layout.addWidget(chk, 0, 0)
             
-            checkbox.stateChanged.connect(lambda state, k=key: self.handle_garantie_click(k, state))
-            setattr(self, f"check_{key}", checkbox)
-            garanties_layout.addWidget(checkbox, row, 0)
+            # 1: Nom
+            lbl_nom = QLabel(nom)
+            lbl_nom.setStyleSheet("color: #1e293b; font-size: 13px;")
+            row_layout.addWidget(lbl_nom, 0, 1)
             
-            # Code
-            code_label = QLabel(code)
-            code_label.setStyleSheet("font-weight: 600; color: #64748b;")
-            garanties_layout.addWidget(code_label, row, 1)
+            # 2: Code
+            lbl_code = QLabel(code)
+            lbl_code.setStyleSheet("color: #475569; font-size: 13px;")
+            row_layout.addWidget(lbl_code, 0, 2)
             
-            # Montant brut
-            # montant_brut = QLabel("0 FCFA")
-            # montant_brut.setStyleSheet("""
-            #     color: #27ae60;
-            #     font-weight: bold;
-            #     padding: 4px 8px;
-            #     border-radius: 6px;
-            # """)
-            # montant_brut.setVisible(False)
-            # garanties_layout.addWidget(montant_brut, row, 2)
+            # 3: Montant Brut
+            if key == 'ipt':
+                montant_brut_widget = QLineEdit()
+                montant_brut_widget.setPlaceholderText("0")
+                montant_brut_widget.setStyleSheet("""
+                    QLineEdit {
+                        border: 1px solid #cbd5e1; border-radius: 4px;
+                        padding: 4px 8px; font-size: 13px; color: #16a34a;
+                    }
+                """)
+                montant_brut_label = QLabel("")
+                row_layout.addWidget(montant_brut_widget, 0, 3)
+            else:
+                montant_brut_label = QLabel("-")
+                montant_brut_label.setStyleSheet("color: #16a34a; font-size: 13px; font-weight: 600;")
+                montant_brut_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                montant_brut_widget = None
+                row_layout.addWidget(montant_brut_label, 0, 3)
             
-            # # Taux
-            taux_input = QLineEdit()
-            taux_input.setPlaceholderText("0")
+            # 4: Taux
+            taux_input = QLineEdit("0")
+            taux_input.setAlignment(Qt.AlignCenter)
+            taux_input.setFixedWidth(60)
             taux_input.setStyleSheet("""
                 QLineEdit {
-                    border: 2px solid #3498db;
-                    border-radius: 8px;
-                    padding: 6px 10px;
-                    font-size: 12px;
-                    max-width: 80px;
-                    background-color: #f0f9ff;
-                }
-                QLineEdit:focus {
-                    border-color: #2563eb;
-                    background-color: #ffffff;
+                    border: 1px solid #cbd5e1; border-radius: 6px;
+                    padding: 4px; font-size: 13px; background: #ffffff;
                 }
             """)
-            taux_input.setVisible(False)
             taux_input.textChanged.connect(lambda text, k=key: self.update_net_amount(k))
-            garanties_layout.addWidget(taux_input, row, 3)
+            row_layout.addWidget(taux_input, 0, 4)
             
-            # Réduction (montant)
-            montant_taux = QLabel("0 FCFA")
-            montant_taux.setStyleSheet("""
-                color: #e67e22;
-                font-weight: bold;
-                padding: 4px 8px;
-                border-radius: 6px;
-            """)
-            montant_taux.setVisible(False)
-            garanties_layout.addWidget(montant_taux, row, 4)
+            # 5: Réduction
+            lbl_reduction = QLabel("-")
+            lbl_reduction.setStyleSheet("color: #d97706; font-size: 13px; font-weight: 600;")
+            lbl_reduction.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            row_layout.addWidget(lbl_reduction, 0, 5)
             
+            # 6: Net
+            lbl_net = QLabel("-")
+            lbl_net.setStyleSheet("color: #1d4ed8; font-size: 13px; font-weight: 600;")
+            lbl_net.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            row_layout.addWidget(lbl_net, 0, 6)
             
-            # Montant net
-            montant_net = QLabel("0 FCFA")
-            montant_net.setStyleSheet("""
-                color: #2563eb;
-                font-weight: bold;
-                padding: 4px 8px;
-                border-radius: 6px;
-            """)
-            montant_net.setVisible(False)
-            garanties_layout.addWidget(montant_net, row, 5)
+            # Stretch
+            row_layout.setColumnStretch(1, 3) # Nom
+            row_layout.setColumnStretch(2, 1) # Code
+            row_layout.setColumnStretch(3, 2) # Brut
+            row_layout.setColumnStretch(4, 1) # Taux
+            row_layout.setColumnStretch(5, 2) # Réduction
+            row_layout.setColumnStretch(6, 2) # Net
             
-            # # Stocker les références
-            # self.garanties_widgets[key] = {
-            #     'checkbox': checkbox,
-            #     'montant_brut': montant_brut,
-            #     'taux': taux_input,
-            #     'montant_taux': montant_taux,
-            #     'montant_net': montant_net
-            # }
-
-            # ── Montant brut : label + input dans un container ──
-            montant_brut_label = QLabel("0 FCFA")
-            montant_brut_label.setStyleSheet("""
-                color: #27ae60;
-                font-weight: bold;
-                padding: 4px 8px;
-                border-radius: 6px;
-            """)
-            montant_brut_label.setAlignment(Qt.AlignRight)
-
-            montant_brut_input = QLineEdit("0")
-            montant_brut_input.setAlignment(Qt.AlignRight)
-            montant_brut_input.setStyleSheet("""
-                QLineEdit {
-                    border: 2px solid #3498db;
-                    border-radius: 8px;
-                    padding: 6px 10px;
-                    font-size: 13px;
-                    max-width: 140px;
-                    background-color: #f0f9ff;
-                    color: #1e40af;
-                    font-weight: bold;
-                }
-                QLineEdit:focus {
-                    border-color: #2563eb;
-                    background-color: #ffffff;
-                }
-            """)
-            montant_brut_input.setToolTip("Modifier le montant brut de l'IPT")
-
-            # Container : les deux widgets cohabitent, on en affiche un seul
-            montant_brut_container = QWidget()
-            montant_brut_container.setStyleSheet("background: transparent;")
-            container_layout = QHBoxLayout(montant_brut_container)
-            container_layout.setContentsMargins(0, 0, 0, 0)
-            container_layout.setSpacing(0)
-            container_layout.addWidget(montant_brut_label)
-            container_layout.addWidget(montant_brut_input)
-            montant_brut_input.hide()  # Par défaut, seul le label est visible
-            montant_brut_container.setVisible(False)
-
-            garanties_layout.addWidget(montant_brut_container, row, 2)
-
-            # Stocker les références
+            garanties_layout.addWidget(row_frame)
+            
             self.garanties_widgets[key] = {
-                'checkbox': checkbox,
-                'montant_brut_container': montant_brut_container,
+                'checkbox': chk,
                 'montant_brut_label': montant_brut_label,
-                'montant_brut_input': montant_brut_input,
+                'montant_brut_input': montant_brut_widget,
                 'taux': taux_input,
-                'montant_taux': montant_taux,
-                'montant_net': montant_net,
+                'montant_taux': lbl_reduction,
+                'montant_net': lbl_net,
             }
-        
-        content_layout.addWidget(group_garanties)
+
+        content_layout.addWidget(card_garanties)
         content_layout.addStretch()
         
         scroll.setWidget(content_widget)
@@ -4076,6 +4512,42 @@ class VehicleForm(QDialog):
             return float(txt) if txt else 0.0
         except:
             return 0.0
+
+    def _on_garantie_dates_changed(self, date_debut: QDate,
+                                date_fin: QDate, nb_jours: int):
+        """
+        Slot appelé à chaque recalcul des dates dans GarantieDateSection.
+        Source de vérité : self.garantie_date_section.
+        """
+        # 1) Stockage interne (attributs, PAS self.get_form_data qui est une méthode)
+        self._garantie_date_debut = date_debut
+        self._garantie_date_fin   = date_fin
+        self._garantie_nb_jours   = nb_jours
+        self._garantie_nb_mois    = self.garantie_date_section.get_nb_mois()
+
+        # 2) Synchronisation des anciens widgets (sans re-déclencher leurs signaux)
+        if hasattr(self, 'date_debut'):
+            self.date_debut.blockSignals(True)
+            self.date_debut.setDate(date_debut)
+            self.date_debut.blockSignals(False)
+
+        if hasattr(self, 'date_fin'):
+            self.date_fin.blockSignals(True)
+            self.date_fin.setDate(date_fin)
+            self.date_fin.blockSignals(False)
+
+        if hasattr(self, 'nbr_jour'):
+            self.nbr_jour.setText(str(nb_jours))
+
+        # 3) Recalculs (une seule fois)
+        self.calculate_prorata()
+        self.refresh_all_garanties()
+
+        # 4) Marquer la section complétée
+        if nb_jours > 0 and hasattr(self, 'section_index_garanties'):
+            self.slide_menu.mark_section_completed(
+                self.section_index_garanties, True
+            )
 
     def calculate_rc_brut(self):
         """Calcule le montant brut de la RC"""
@@ -4405,37 +4877,37 @@ class VehicleForm(QDialog):
         self.pttc.setAlignment(Qt.AlignRight)
         recap_layout.addWidget(self.pttc, 10, 0, 1, 3)
         
-        # Séparateur
-        sep4 = QFrame()
-        sep4.setFrameShape(QFrame.HLine)
-        sep4.setStyleSheet("background: #e2e8f0; margin: 10px 0;")
-        recap_layout.addWidget(sep4, 11, 0, 1, 3)
+        # # Séparateur
+        # sep4 = QFrame()
+        # sep4.setFrameShape(QFrame.HLine)
+        # sep4.setStyleSheet("background: #e2e8f0; margin: 10px 0;")
+        # recap_layout.addWidget(sep4, 11, 0, 1, 3)
         
-        # Dates
-        recap_layout.addWidget(self._create_label("📅", "Date début"), 12, 0)
-        self.date_debut = QDateEdit()
-        self.date_debut.setDisplayFormat("dd/MM/yyyy")
-        self.date_debut.setCalendarPopup(True)
-        self.date_debut.setDate(QDate.currentDate())
-        self.date_debut.setStyleSheet(field_style)
-        self.date_debut.dateChanged.connect(self.on_date_changed)
-        recap_layout.addWidget(self.date_debut, 13, 0)
+        # # Dates
+        # recap_layout.addWidget(self._create_label("📅", "Date début"), 12, 0)
+        # self.date_debut = QDateEdit()
+        # self.date_debut.setDisplayFormat("dd/MM/yyyy")
+        # self.date_debut.setCalendarPopup(True)
+        # self.date_debut.setDate(QDate.currentDate())
+        # self.date_debut.setStyleSheet(field_style)
+        # self.date_debut.dateChanged.connect(self.on_date_changed)
+        # recap_layout.addWidget(self.date_debut, 13, 0)
         
-        recap_layout.addWidget(self._create_label("📅", "Date fin"), 12, 1)
-        self.date_fin = QDateEdit()
-        self.date_fin.setDisplayFormat("dd/MM/yyyy")
-        self.date_fin.setCalendarPopup(True)
-        self.date_fin.setDate(QDate.currentDate().addYears(1))
-        self.date_fin.setStyleSheet(field_style)
-        self.date_fin.dateChanged.connect(self.on_date_changed)
-        recap_layout.addWidget(self.date_fin, 13, 1)
+        # recap_layout.addWidget(self._create_label("📅", "Date fin"), 12, 1)
+        # self.date_fin = QDateEdit()
+        # self.date_fin.setDisplayFormat("dd/MM/yyyy")
+        # self.date_fin.setCalendarPopup(True)
+        # self.date_fin.setDate(QDate.currentDate().addYears(1))
+        # self.date_fin.setStyleSheet(field_style)
+        # self.date_fin.dateChanged.connect(self.on_date_changed)
+        # recap_layout.addWidget(self.date_fin, 13, 1)
         
-        recap_layout.addWidget(self._create_label("📊", "Jours"), 12, 2)
-        self.nbr_jour = QLineEdit("0")
-        self.nbr_jour.setReadOnly(True)
-        self.nbr_jour.setStyleSheet(field_style)
-        self.nbr_jour.setAlignment(Qt.AlignRight)
-        recap_layout.addWidget(self.nbr_jour, 13, 2)
+        # recap_layout.addWidget(self._create_label("📊", "Jours"), 12, 2)
+        # self.nbr_jour = QLineEdit("0")
+        # self.nbr_jour.setReadOnly(True)
+        # self.nbr_jour.setStyleSheet(field_style)
+        # self.nbr_jour.setAlignment(Qt.AlignRight)
+        # recap_layout.addWidget(self.nbr_jour, 13, 2)
         
         content_layout.addWidget(group_recap)
         content_layout.addStretch()
@@ -4580,5 +5052,266 @@ class VehicleForm(QDialog):
             except Exception as e:
                 QMessageBox.warning(self, "Erreur", f"Erreur lors de la création: {str(e)}")
     
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, 
+    QDateEdit, QSpinBox, QComboBox, QFrame, QGroupBox
+)
+from PySide6.QtCore import QDate, Qt, Signal
+from calendar import monthrange
+from datetime import date, timedelta
 
+
+class GarantieDateSection(QWidget):
+    """
+    Section de saisie des dates de garantie.
+    L'utilisateur choisit :
+      - la date de début
+      - le nombre de mois (ou utilise un preset)
+    Le système calcule automatiquement :
+      - le nombre de jours
+      - la date de fin
+    """
+
+    dates_changed = Signal(QDate, QDate, int)  # (date_debut, date_fin, nb_jours)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._setup_ui()
+        self._connect_signals()
+        self._recalculate()
+
+    def _setup_ui(self):
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(12)
+
+        # ---- Groupe "Date de début" ----
+        group_debut = QGroupBox("Date de début de garantie")
+        group_debut.setStyleSheet("""
+            QGroupBox {
+                color: #1e293b;
+                font-weight: 600;
+                font-size: 13px;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                margin-top: 8px;
+                padding-top: 12px;
+                background: #ffffff;
+            }
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                left: 12px;
+                padding: 0 6px;
+                color: #3b82f6;
+            }
+        """)
+        layout_debut = QHBoxLayout(group_debut)
+        layout_debut.setContentsMargins(12, 8, 12, 12)
+
+        self.date_debut_edit = QDateEdit()
+        self.date_debut_edit.setCalendarPopup(True)
+        self.date_debut_edit.setDisplayFormat("dd/MM/yyyy")
+        self.date_debut_edit.setDate(QDate.currentDate())
+        self.date_debut_edit.setMinimumDate(QDate(1900, 1, 1))
+        self.date_debut_edit.setMaximumDate(QDate(2100, 12, 31))
+        self.date_debut_edit.setFixedHeight(36)
+        self.date_debut_edit.setStyleSheet("""
+            QDateEdit {
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 13px;
+                background: #ffffff;
+            }
+            QDateEdit:focus { border-color: #3b82f6; }
+        """)
+        layout_debut.addWidget(self.date_debut_edit)
+        layout_debut.addStretch()
+
+        main_layout.addWidget(group_debut)
+
+        # ---- Groupe "Durée" ----
+        group_duree = QGroupBox("Durée de la garantie")
+        group_duree.setStyleSheet(group_debut.styleSheet())
+        layout_duree = QGridLayout(group_duree)
+        layout_duree.setContentsMargins(12, 8, 12, 12)
+        layout_duree.setHorizontalSpacing(12)
+        layout_duree.setVerticalSpacing(8)
+
+        # Presets
+        lbl_preset = QLabel("Preset :")
+        lbl_preset.setStyleSheet("color:#475569; font-size:12px;")
+        layout_duree.addWidget(lbl_preset, 0, 0)
+
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItems([
+            "Personnalisé", "3 mois", "6 mois", "12 mois",
+            "24 mois", "36 mois", "48 mois", "60 mois"
+        ])
+        self.preset_combo.setFixedHeight(34)
+        self.preset_combo.setStyleSheet("""
+            QComboBox {
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 13px;
+                background: #ffffff;
+            }
+            QComboBox:focus { border-color: #3b82f6; }
+        """)
+        layout_duree.addWidget(self.preset_combo, 0, 1, 1, 2)
+
+        # Nombre de mois (SpinBox)
+        lbl_mois = QLabel("Nombre de mois :")
+        lbl_mois.setStyleSheet("color:#475569; font-size:12px;")
+        layout_duree.addWidget(lbl_mois, 1, 0)
+
+        self.mois_spin = QSpinBox()
+        self.mois_spin.setRange(1, 120)
+        self.mois_spin.setValue(12)
+        self.mois_spin.setFixedHeight(34)
+        self.mois_spin.setSuffix(" mois")
+        self.mois_spin.setStyleSheet("""
+            QSpinBox {
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 13px;
+                background: #ffffff;
+            }
+            QSpinBox:focus { border-color: #3b82f6; }
+        """)
+        layout_duree.addWidget(self.mois_spin, 1, 1, 1, 2)
+
+        main_layout.addWidget(group_duree)
+
+        # ---- Résumé calculé ----
+        summary = QFrame()
+        summary.setStyleSheet("""
+            QFrame {
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+                    stop:0 #eff6ff, stop:1 #f5f3ff);
+                border: 1px solid #bfdbfe;
+                border-radius: 8px;
+            }
+        """)
+        summary_layout = QGridLayout(summary)
+        summary_layout.setContentsMargins(14, 12, 14, 12)
+        summary_layout.setHorizontalSpacing(16)
+        summary_layout.setVerticalSpacing(6)
+
+        # Nb jours
+        lbl_jours_title = QLabel("Nombre de jours")
+        lbl_jours_title.setStyleSheet(
+            "color:#64748b; font-size:11px; font-weight:600; text-transform:uppercase;")
+        summary_layout.addWidget(lbl_jours_title, 0, 0)
+
+        self.jours_label = QLabel("0 jours")
+        self.jours_label.setStyleSheet(
+            "color:#1d4ed8; font-size:18px; font-weight:700;")
+        summary_layout.addWidget(self.jours_label, 1, 0)
+
+        # Date de fin
+        lbl_fin_title = QLabel("Date de fin")
+        lbl_fin_title.setStyleSheet(
+            "color:#64748b; font-size:11px; font-weight:600; text-transform:uppercase;")
+        summary_layout.addWidget(lbl_fin_title, 0, 1)
+
+        self.date_fin_label = QLabel("--/--/----")
+        self.date_fin_label.setStyleSheet(
+            "color:#1d4ed8; font-size:18px; font-weight:700;")
+        summary_layout.addWidget(self.date_fin_label, 1, 1)
+
+        summary_layout.setColumnStretch(0, 1)
+        summary_layout.setColumnStretch(1, 1)
+
+        main_layout.addWidget(summary)
+
+        # Champ caché (accessible) pour la date de fin au format QDate
+        self._date_fin = QDate.currentDate()
+
+    def _connect_signals(self):
+        self.date_debut_edit.dateChanged.connect(self._on_date_debut_changed)
+        self.mois_spin.valueChanged.connect(self._on_mois_changed)
+        self.preset_combo.currentIndexChanged.connect(self._on_preset_changed)
+
+    # ------------------------------------------------------------------
+    # Handlers
+    # ------------------------------------------------------------------
+    def _on_date_debut_changed(self, _date):
+        self._recalculate()
+
+    def _on_mois_changed(self, value):
+        # Si l'utilisateur modifie manuellement, on repasse en "Personnalisé"
+        if self.preset_combo.currentIndex() != 0:
+            months_map = {1: 3, 2: 6, 3: 12, 4: 24, 5: 36, 6: 48, 7: 60}
+            expected = months_map.get(self.preset_combo.currentIndex())
+            if expected != value:
+                self.preset_combo.blockSignals(True)
+                self.preset_combo.setCurrentIndex(0)
+                self.preset_combo.blockSignals(False)
+        self._recalculate()
+
+    def _on_preset_changed(self, index):
+        months_map = {1: 3, 2: 6, 3: 12, 4: 24, 5: 36, 6: 48, 7: 60}
+        if index in months_map:
+            self.mois_spin.blockSignals(True)
+            self.mois_spin.setValue(months_map[index])
+            self.mois_spin.blockSignals(False)
+            self._recalculate()
+
+    # ------------------------------------------------------------------
+    # Calcul
+    # ------------------------------------------------------------------
+    def _recalculate(self):
+        """Calcule le nombre de jours et la date de fin."""
+        debut = self.date_debut_edit.date()
+        mois = self.mois_spin.value()
+
+        # Conversion QDate -> datetime.date
+        d_debut = date(debut.year(), debut.month(), debut.day())
+
+        # Ajout des mois (gestion des fins de mois via monthrange)
+        total_months = d_debut.month - 1 + mois
+        year = d_debut.year + total_months // 12
+        month = total_months % 12 + 1
+        day = min(d_debut.day, monthrange(year, month)[1])
+        d_fin = date(year, month, day)
+
+        nb_jours = (d_fin - d_debut).days
+
+        # Mise à jour UI
+        self.jours_label.setText(f"{nb_jours} jours")
+        self.date_fin_label.setText(d_fin.strftime("%d/%m/%Y"))
+        self._date_fin = QDate(d_fin.year, d_fin.month, d_fin.day)
+
+        # Émission du signal
+        self.dates_changed.emit(debut, self._date_fin, nb_jours)
+
+    # ------------------------------------------------------------------
+    # API publique
+    # ------------------------------------------------------------------
+    def get_date_debut(self) -> QDate:
+        return self.date_debut_edit.date()
+
+    def get_date_fin(self) -> QDate:
+        return self._date_fin
+
+    def get_nb_mois(self) -> int:
+        return self.mois_spin.value()
+
+    def get_nb_jours(self) -> int:
+        return (self.get_date_fin().toPython() - self.get_date_debut().toPython()).days
+
+    def set_date_debut(self, qdate: QDate):
+        self.date_debut_edit.setDate(qdate)
+
+    def set_nb_mois(self, mois: int):
+        self.mois_spin.setValue(mois)
+
+    def reset(self):
+        self.date_debut_edit.setDate(QDate.currentDate())
+        self.mois_spin.setValue(12)
+        self.preset_combo.setCurrentIndex(0)
+        self._recalculate()
     

@@ -598,3 +598,119 @@ class PaymentController:
             'numero_recu': paiement.numero_recu,
             'statut': paiement.statut
         }
+
+    def get_payment_status_by_vehicle_ids(self, vehicle_ids: list) -> dict:
+        """
+        Retourne un dict {vehicle_id: {...}} contenant l'état de paiement
+        pour chaque véhicule, en une seule requête.
+
+        Chaque valeur contient :
+            {
+                'has_contract': bool,
+                'contrat_id': int | None,
+                'numero_police': str,
+                'prime_totale_ttc': float,
+                'montant_paye': float,
+                'is_solde': bool,          # True si montant_paye >= prime_totale_ttc
+            }
+        """
+        result = {}
+        if not vehicle_ids:
+            return result
+
+        contrats = (
+            self.db.query(Contrat)
+            .filter(Contrat.vehicle_id.in_(vehicle_ids))
+            .filter(getattr(Contrat, 'is_annule', False) == False)
+            .order_by(Contrat.created_at.desc())
+            .all()
+        )
+
+        # On garde le contrat le plus récent par véhicule
+        seen = set()
+        for c in contrats:
+            if c.vehicle_id in seen:
+                continue
+            seen.add(c.vehicle_id)
+
+            prime = float(c.prime_totale_ttc or 0)
+            paye = float(c.montant_paye or 0)
+            result[c.vehicle_id] = {
+                'has_contract': True,
+                'contrat_id': c.id,
+                'numero_police': c.numero_police or '',
+                'prime_totale_ttc': prime,
+                'montant_paye': paye,
+                'is_solde': paye >= prime and prime > 0,
+            }
+
+        # Compléter pour les véhicules sans contrat
+        for vid in vehicle_ids:
+            if vid not in result:
+                result[vid] = {
+                    'has_contract': False,
+                    'contrat_id': None,
+                    'numero_police': '',
+                    'prime_totale_ttc': 0.0,
+                    'montant_paye': 0.0,
+                    'is_solde': False,
+                }
+
+        return result
+
+    def get_contract_by_vehicle(self, vehicle_id: int) -> Optional[Contrat]:
+        """
+        Récupère le contrat actif associé à un véhicule.
+        On prend le plus récent non annulé.
+        """
+        return (
+            self.db.query(Contrat)
+            .filter(Contrat.vehicle_id == vehicle_id)
+            .filter(getattr(Contrat, 'is_annule', False) == False)
+            .order_by(Contrat.created_at.desc())
+            .first()
+        )
+
+    def get_total_paiement_for_vehicle(self, vehicle_id: int) -> Dict:
+        """
+        Retourne un dict complet pour le dialogue de paiement :
+            {
+                'has_contract': bool,
+                'contrat': Contrat | None,
+                'numero_police': str,
+                'prime_totale_ttc': float,
+                'montant_paye': float,
+                'montant_a_payer': float,   # = prime_totale_ttc (montant dû)
+                'statut_paiement': str,
+                'is_solde': bool,           # True si montant_paye >= prime_totale_ttc
+            }
+        """
+        contrat = self.get_contract_by_vehicle(vehicle_id)
+
+        if not contrat:
+            return {
+                'has_contract': False,
+                'contrat': None,
+                'numero_police': '',
+                'prime_totale_ttc': 0,
+                'montant_paye': 0,
+                'montant_a_payer': 0,
+                'statut_paiement': 'SANS_CONTRAT',
+                'is_solde': False,
+            }
+
+        prime = int(contrat.prime_totale_ttc or 0)
+        paye = int(contrat.montant_paye or 0)
+
+        return {
+            'has_contract': True,
+            'contrat': contrat,
+            'numero_police': contrat.numero_police or '',
+            'prime_totale_ttc': prime,
+            'montant_paye': paye,
+            'montant_a_payer': prime,          # ✅ montant à payer = prime_totale_ttc
+            'statut_paiement': contrat.statut_paiement or 'NON_PAYE',
+            'is_solde': paye >= prime and prime > 0,
+        }
+
+    

@@ -4,6 +4,9 @@ from sqlalchemy.orm import Session
 from addons.Automobiles.models.tarif_models import AutomobileTarif  # Assurez-vous du chemin d'import
 from core.alerts import AlertManager
 from addons.Automobiles.models import Compagnie
+from typing import Dict
+
+MONTANT_SINISTRE_KEYS = ['rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt']
 
 class TarifController:
     def __init__(self, db_session: Session):
@@ -12,6 +15,14 @@ class TarifController:
     def get_all_tarifs(self):
         """Récupère tous les tarifs actifs."""
         return self.db.query(AutomobileTarif).filter(AutomobileTarif.is_active == True).all()
+
+    def get_tarif_by_id(self, tarif_id):
+        """Retourne un dict prêt pour l'édition (inclut les mt_*)."""
+        tarif = self.db.query(AutomobileTarif).filter(AutomobileTarif.id == tarif_id).first()
+        if not tarif:
+            return None
+        result = {c.name: getattr(tarif, c.name) for c in tarif.__table__.columns}
+        return result
 
     def get_tarifs_by_compagnie(self, cie_id):
         """Récupère les tarifs d'une compagnie spécifique."""
@@ -36,15 +47,15 @@ class TarifController:
             # --- 1. FONCTIONS UTILITAIRES (DÉPLACÉES EN HAUT) ---
             def to_f(val):
                 try:
-                    if pd.isna(val) or str(val).strip() == "": return 0.0
-                    return float(str(val).replace(',', '.').replace(' ', ''))
-                except: return 0.0
+                    if pd.isna(val) or str(val).strip() == "": return 0
+                    return int(str(val).replace(',', '.').replace(' ', ''))
+                except: return 0
 
             def to_i(val):
                 try:
                     if pd.isna(val) or str(val).strip() == "": return 0
                     # On gère le cas où Excel lit "1.0" pour un entier 1
-                    return int(float(str(val).strip()))
+                    return int(str(val).strip())
                 except: return 0
 
             # --- 2. PRÉPARATION DU MAPPING ---
@@ -117,6 +128,17 @@ class TarifController:
 
                         max_corpo=str(row.get('MAX CORPO', '')),
                         max_materiel=to_f(row.get('MAX_MATERIEL')),
+
+                        # Dans la construction de AutomobileTarif(...)
+                        mt_rc=to_f(row.get('MT_RC')),
+                        mt_dr=to_f(row.get('MT_DR')),
+                        mt_vol=to_f(row.get('MT_VOL')),
+                        mt_vb=to_f(row.get('MT_VB')),
+                        mt_in=to_f(row.get('MT_IN')),
+                        mt_bris=to_f(row.get('MT_BRIS')),
+                        mt_ar=to_f(row.get('MT_AR')),
+                        mt_dta=to_f(row.get('MT_DTA')),
+                        mt_ipt=to_f(row.get('MT_IPT')),
                         
                         created_by=user_id,
                         created_at=datetime.now(),
@@ -160,7 +182,7 @@ class TarifController:
         ).first()
 
         if not tarif:
-            return 0.0, "Aucun tarif trouvé pour ces critères"
+            return 0, "Aucun tarif trouvé pour ces critères"
 
         # 2. Détermination de la colonne en fonction des chevaux (Matrix Mapping)
         # On limite à 10 car votre modèle s'arrête à essence_10 / diesel_10
@@ -168,7 +190,7 @@ class TarifController:
         
         # Dynamiquement, on va chercher l'attribut (ex: essence_5)
         field_name = f"{energie.lower()}_{index}"
-        premium = getattr(tarif, field_name, 0.0)
+        premium = getattr(tarif, field_name, 0)
 
         return premium, None
     
@@ -197,31 +219,79 @@ class TarifController:
             ).first()
 
             if not tarif:
-                return 0.0, "Aucun tarif correspondant trouvé."
+                return 0, "Aucun tarif correspondant trouvé."
 
             # 4. Récupération dynamique de la valeur de la colonne
-            montant = getattr(tarif, colonne_nom, 0.0)
+            montant = getattr(tarif, colonne_nom, 0)
             return montant, None
 
         except Exception as e:
-            return 0.0, f"Erreur de mapping : {str(e)}"
+            return 0, f"Erreur de mapping : {str(e)}"
      
+    def get_tarif_by_compagnie_and_code(self, cie_id, code):
+        """Retourne un AutomobileTarif par (compagnie, code tarif)."""
+        try:
+            return self.db.query(AutomobileTarif).filter(
+                AutomobileTarif.cie_id == cie_id,
+                AutomobileTarif.tarif_code == str(code).strip(),
+                AutomobileTarif.is_active == True
+            ).first()
+        except Exception as e:
+            print(f"Erreur get_tarif_by_compagnie_and_code: {e}")
+            return None
+
     def create_tarif(self, data):
         """
         Crée un nouveau tarif automobile en base de données.
         'data' est un dictionnaire contenant les valeurs du formulaire.
         """
         try:
-            # On crée l'instance du modèle avec les données reçues
-            new_tarif = AutomobileTarif(**data)
-            
-            # Ajout à la session et sauvegarde
+            # ✅ 1. Extraire et normaliser les 9 montants de sinistres
+            montants = AutomobileTarif(data)
+
+            # ✅ 2. Construire un payload propre = uniquement des colonnes du modèle
+            #    On retire 'id' (auto), 'cie_raw_value', 'nom_cie' et tout intrus.
+            intrus = {'cie_raw_value', 'nom_cie', 'id'}
+            payload = {k: v for k, v in data.items() if k not in intrus}
+
+            # ✅ 3. Injecter les montants normalisés (écrase toute valeur brute)
+            payload.update(montants)
+
+            new_tarif = AutomobileTarif(**payload)
             self.db.add(new_tarif)
             self.db.commit()
-            self.db.refresh(new_tarif) # Pour récupérer l'ID généré
-            
+            self.db.refresh(new_tarif)
             return True, "Tarif créé avec succès."
         except Exception as e:
             self.db.rollback()
             print(f"Erreur lors de la création du tarif : {e}")
             return False, str(e)
+
+    def get_montants_sinistres(self, tarif_id) -> Dict[str, int]:
+        """
+        Retourne les 9 montants { 'mt_rc': ..., 'mt_ipt': ... } pour un tarif.
+        Utilisé par le formulaire véhicule pour calculer les garanties sinistres.
+        """
+        try:
+            tarif = self.db.query(AutomobileTarif).filter(AutomobileTarif.id == tarif_id).first()
+            if not tarif:
+                return {f"mt_{k}": 0 for k in MONTANT_SINISTRE_KEYS}
+            return {
+                f"mt_{k}": int(getattr(tarif, f"mt_{k}", 0) or 0)
+                for k in MONTANT_SINISTRE_KEYS
+            }
+        except Exception as e:
+            print(f"Erreur get_montants_sinistres: {e}")
+            return {f"mt_{k}": 0 for k in MONTANT_SINISTRE_KEYS}
+
+    def _extract_montants_sinistres(data: dict) -> dict:
+        """Extrait les 9 montants mt_* depuis un dict de formulaire."""
+        result = {}
+        for key in MONTANT_SINISTRE_KEYS:
+            field = f"mt_{key}"
+            if field in data and data[field] is not None:
+                try:
+                    result[field] = max(0, int(data[field]))
+                except (ValueError, TypeError):
+                    result[field] = 0
+        return result

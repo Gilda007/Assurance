@@ -22,7 +22,7 @@ class PermissionController(BaseController):
     def init_default_roles(self) -> int:
         """Initialise les rôles par défaut"""
         try:
-            nb = self.service.init_default_roles()
+            nb = self.service.init_default_roles(self.get_current_user_id())
             self.roles_updated.emit()
             return nb
         except Exception as e:
@@ -65,7 +65,9 @@ class PermissionController(BaseController):
     def add_permission_to_role(self, role_code: str, resource: str, action: str) -> bool:
         """Ajoute une permission à un rôle"""
         try:
-            result = self.service.add_permission_to_role(role_code, resource, action)
+            result = self.service.add_permission_to_role(
+                role_code, resource, action, created_by=self.get_current_user_id()
+            )
             if result:
                 self.roles_updated.emit()
             return result
@@ -247,6 +249,9 @@ class PermissionController(BaseController):
                             ressource=res,
                             action=act,
                             autorise=True,
+                            created_by=(
+                                self.get_current_user_id() or role.created_by
+                            ),
                         )
                         self.service.session.add(perm)
                         self.service.session.flush()

@@ -2023,6 +2023,17 @@ class RolesPage(QWidget):
             'role':            ('fa5s.user-shield',           'Rôle',             '#dc2626'),
             'ecriture':        ('fa5s.book-open',             'Écriture',         '#0891b2'),
             'comptabilite':    ('fa5s.calculator',            'Comptabilité',     '#0ea5e9'),
+            'auto_contact':    ('fa5s.address-book',          'Auto — Contacts',   '#8b5cf6'),
+            'auto_vehicle':    ('fa5s.car',                   'Auto — Véhicules',  '#06b6d4'),
+            'auto_company':    ('fa5s.building',               'Auto — Compagnies', '#f59e0b'),
+            'auto_contract':   ('fa5s.file-contract',          'Auto — Contrats',   '#22c55e'),
+            'auto_payment':    ('fa5s.credit-card',            'Auto — Paiements',  '#16a34a'),
+            'auto_fleet':      ('fa5s.truck',                  'Auto — Flottes',    '#0ea5e9'),
+            'auto_report':     ('fa5s.chart-line',             'Auto — Rapports',   '#84cc16'),
+            'auto_audit':      ('fa5s.history',                'Auto — Audit',     '#64748b'),
+            'auto_sinistre':   ('fa5s.exclamation-triangle',   'Auto — Sinistres', '#ef4444'),
+            'auto_expertise':  ('fa5s.search-plus',            'Auto — Expertises','#a855f7'),
+            'auto_garage':     ('fa5s.tools',                  'Auto — Garages',   '#0ea5e9'),
         }
         
         # Ordre logique d'affichage des ressources
@@ -2035,6 +2046,9 @@ class RolesPage(QWidget):
             'ecriture', 'comptabilite',
             'document', 'tache', 'notification',
             'referentiel', 'utilisateur', 'role',
+            'auto_contact', 'auto_vehicle', 'auto_company', 'auto_contract',
+            'auto_payment', 'auto_fleet', 'auto_report', 'auto_audit',
+            'auto_sinistre', 'auto_expertise', 'auto_garage',
         ]
         
         # Icônes et couleurs des actions

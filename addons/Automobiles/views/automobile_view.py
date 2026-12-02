@@ -51,6 +51,7 @@ class VehiculeModuleView(QWidget):
 
         self._vehicles_cache: list = []
         self._fleets_cache: list = []
+        self._payment_status_by_vehicle: dict = {}
         
         # Style moderne avec couleurs douces
         self.table_style = """
@@ -128,7 +129,6 @@ class VehiculeModuleView(QWidget):
         
         # Barre de statut
         self._create_status_bar()
-    
     
     def _create_stat_label(self, icon_name, count, label):
         """Crée une étiquette de statistique avec icône"""
@@ -900,13 +900,51 @@ class VehiculeModuleView(QWidget):
             loader_message="Chargement des véhicules..."
         )
     
+    # def _on_vehicles_loaded(self, vehicles):
+    #     """Callback après chargement des véhicules"""
+    #     self._vehicles_cache = list(vehicles)
+    #     self._display_vehicles(vehicles)
+    #     self._update_stats(vehicles)
+    #     self.last_update_label.setText(f"Dernière mise à jour: {datetime.now().strftime('%H:%M:%S')}")
+
     def _on_vehicles_loaded(self, vehicles):
-        """Callback après chargement des véhicules"""
+        """Callback après chargement des véhicules."""
         self._vehicles_cache = list(vehicles)
+
+        # ✅ Charger les statuts de paiement pour ces véhicules
+        vehicle_ids = [v.id for v in vehicles if getattr(v, 'id', None)]
+        if vehicle_ids:
+            self._load_payment_status_sync(vehicle_ids)
+        else:
+            self._payment_status_by_vehicle = {}
+
         self._display_vehicles(vehicles)
         self._update_stats(vehicles)
-        self.last_update_label.setText(f"Dernière mise à jour: {datetime.now().strftime('%H:%M:%S')}")
-    
+        self.last_update_label.setText(
+            f"Dernière mise à jour: {datetime.now().strftime('%H:%M:%S')}"
+        )
+
+
+    def _load_payment_status_sync(self, vehicle_ids: list):
+        """
+        Récupère en synchrone l'état de paiement par véhicule.
+        La requête est légère (jointure simple sur Contrat), on reste en synchrone
+        pour ne pas complexifier le flux asynchrone déjà utilisé pour le tableau.
+        """
+        try:
+            from core.database import SessionLocal
+            from addons.Automobiles.controllers.paiement_controller import PaymentController
+
+            session = SessionLocal()
+            try:
+                ctrl = PaymentController(session)
+                self._payment_status_by_vehicle = ctrl.get_payment_status_by_vehicle_ids(vehicle_ids)
+            finally:
+                session.close()
+        except Exception as e:
+            logger.error(f"Erreur chargement statuts paiement: {e}")
+            self._payment_status_by_vehicle = {}
+
     def _display_vehicles(self, vehicles):
         """Affiche les véhicules"""
         self.table_vehicules.setRowCount(0)
@@ -963,6 +1001,7 @@ class VehiculeModuleView(QWidget):
         """)
         view_btn.clicked.connect(lambda: self.show_detail_vehicle(vehicle))
         
+        
         # ✅ Bouton Modifier
         edit_btn = QPushButton()
         edit_btn.setIcon(get_icon('pen', color='#2d3748', size=14))
@@ -983,7 +1022,29 @@ class VehiculeModuleView(QWidget):
             }
         """)
         edit_btn.clicked.connect(lambda: self.on_edit_vehicle(vehicle))
-        
+
+        status = self._payment_status_by_vehicle.get(vehicle.id, {})
+        is_solde = status.get('is_solde', False)
+
+        if not is_solde:
+            paiement_btn = QPushButton()
+            paiement_btn.setIcon(get_icon('credit_card', color='#2d3748', size=14))
+            paiement_btn.setIconSize(QSize(14, 14))
+            paiement_btn.setFixedSize(32, 32)
+            paiement_btn.setToolTip("Effectuer un paiement")
+            paiement_btn.setStyleSheet("""
+                QPushButton {
+                    background: #fefcbf;
+                    border-radius: 6px;
+                    border: none;
+                }
+                QPushButton:hover {
+                    background: #ecc94b;
+                }
+            """)
+            paiement_btn.clicked.connect(lambda: self.on_payment_vehicle(vehicle))
+            layout.addWidget(paiement_btn)
+            
         # ✅ Bouton Supprimer
         delete_btn = QPushButton()
         delete_btn.setIcon(get_icon('delete', color='#2d3748', size=14))
@@ -1370,6 +1431,240 @@ class VehiculeModuleView(QWidget):
             show_loader=False
         )
     
+    # def on_payment_vehicle(self, vehicle):
+    #     """
+    #     Flux de paiement pour un véhicule :
+    #         1. Récupère le contrat + le montant dû (prime_totale_ttc)
+    #         2. Attribue / confirme le numéro de police via PoliceNumberSelector
+    #         3. Ouvre le dialogue de paiement (montant, mode, référence)
+    #         4. Enregistre via PaymentController.create_payment
+    #     """
+    #     from addons.Automobiles.controllers.paiement_controller import PaymentController
+    #     from addons.Automobiles.views.police_number_selector import PoliceNumberSelector
+    #     from addons.Automobiles.views.payment_dialog import PaymentDialog
+    #     from core.database import SessionLocal
+    #     from core.widgets.global_loader import get_global_loader
+    #     from core.workers.database_worker import async_query
+
+    #     if not vehicle or not getattr(vehicle, 'id', None):
+    #         QMessageBox.warning(self, "Erreur", "Véhicule invalide.")
+    #         return
+
+    #     get_global_loader().show_loading("Récupération du contrat...")
+
+    #     # ------------------------------------------------------------------
+    #     # 1) Charger le contrat + montant dû
+    #     # ------------------------------------------------------------------
+    #     def fetch():
+    #         session = SessionLocal()
+    #         try:
+    #             ctrl = PaymentController(session)
+    #             return ctrl.get_total_paiement_for_vehicle(vehicle.id)
+    #         finally:
+    #             session.close()
+
+    #     def on_loaded(payment_info):
+    #         get_global_loader().hide_loading()
+
+    #         if not payment_info or not payment_info.get('has_contract'):
+    #             QMessageBox.information(
+    #                 self, "Aucun contrat",
+    #                 f"Aucun contrat n'est associé au véhicule {vehicle.immatriculation}.\n\n"
+    #                 f"Créez d'abord un contrat pour ce véhicule."
+    #             )
+    #             return
+
+    #         if payment_info.get('is_solde'):
+    #             QMessageBox.information(
+    #                 self, "Contrat soldé",
+    #                 f"Le contrat {payment_info['numero_police']} est déjà entièrement payé.\n"
+    #                 f"Prime totale : {payment_info['prime_totale_ttc']:,.0f} FCFA\n"
+    #                 f"Payé : {payment_info['montant_paye']:,.0f} FCFA".replace(",", " ")
+    #             )
+    #             self.load_vehicles_async()
+    #             return
+
+    #         contrat = payment_info['contrat']
+    #         compagnie_id = getattr(contrat, 'compagnie_id', None) or \
+    #                     getattr(vehicle, 'compagny_id', None)
+
+    #         if not compagnie_id:
+    #             QMessageBox.warning(
+    #                 self, "Compagnie manquante",
+    #                 "Impossible de déterminer la compagnie du contrat.\n"
+    #                 "Attribuez d'abord une compagnie au véhicule/contrat."
+    #             )
+    #             return
+
+    #         # --------------------------------------------------------------
+    #         # 2) Étape 1 : Attribuer/confirmer le numéro de police
+    #         # --------------------------------------------------------------
+    #         # Si le contrat a déjà un numéro de police, on saute cette étape
+    #         # (l'utilisateur pourra le modifier dans le dialogue si besoin)
+    #         existing_police = (contrat.numero_police or '').strip()
+
+    #         if existing_police:
+    #             _open_payment_dialog(vehicle, payment_info, existing_police)
+    #             return
+
+    #         selector = PoliceNumberSelector(
+    #             controller=self.controller,   # ✅ contrôleur principal
+    #             compagnie_id=compagnie_id,
+    #             parent=self
+    #         )
+
+    #         def on_police_selected(numero_attribue, numero_police_complet):
+    #             """Callback après choix du numéro de police."""
+    #             # Persister le numéro sur le contrat
+    #             session = SessionLocal()
+    #             try:
+    #                 from addons.Automobiles.models.contract_models import Contrat
+    #                 c = session.query(Contrat).filter(Contrat.id == contrat.id).first()
+    #                 if c:
+    #                     c.numero_police = numero_police_complet
+    #                     session.commit()
+    #                 payment_info['numero_police'] = numero_police_complet
+    #                 payment_info['contrat'] = c or contrat
+    #             except Exception as e:
+    #                 session.rollback()
+    #                 QMessageBox.critical(
+    #                     self, "Erreur",
+    #                     f"Impossible d'enregistrer le numéro de police : {e}"
+    #                 )
+    #                 return
+    #             finally:
+    #                 session.close()
+
+    #             _open_payment_dialog(vehicle, payment_info, numero_police_complet)
+
+    #         selector.number_selected.connect(on_police_selected)
+    #         selector.exec()
+
+    #     # ------------------------------------------------------------------
+    #     # 3) Étape 2 : Dialogue de paiement
+    #     # ------------------------------------------------------------------
+    #     def _open_payment_dialog(vehicle_obj, payment_info, numero_police):
+    #         session = SessionLocal()
+    #         try:
+    #             ctrl = PaymentController(session)
+    #             # On force le numéro de police courant dans les infos
+    #             payment_info = dict(payment_info)
+    #             payment_info['numero_police'] = numero_police
+    #             # Recharger le contrat dans cette nouvelle session
+    #             from addons.Automobiles.models.contract_models import Contrat
+    #             contrat_id = payment_info.get('contrat_id') or \
+    #                         getattr(payment_info.get('contrat'), 'id', None)
+    #             if contrat_id:
+    #                 payment_info['contrat'] = session.query(Contrat).filter(
+    #                     Contrat.id == contrat_id
+    #                 ).first()
+
+    #             dlg = PaymentDialog(
+    #                 controller=ctrl,
+    #                 vehicle=vehicle_obj,
+    #                 payment_info=payment_info,
+    #                 current_user=self.current_user,
+    #                 parent=self,
+    #                 vehicle_controller=self.controller,   # ✅ contrôleur principal
+    #                 compagnie_id=compagnie_id,
+    #             )
+    #             dlg.payment_saved.connect(lambda _info: self.load_vehicles_async())
+    #             dlg.exec()
+    #         finally:
+    #             session.close()
+
+    #     def on_error(err):
+    #         get_global_loader().hide_loading()
+    #         QMessageBox.critical(self, "Erreur", f"Erreur de chargement: {err}")
+
+    #     async_query.execute(fetch, on_finished=on_loaded, on_error=on_error,
+    #                         show_loader=False)
+
+    def on_payment_vehicle(self, vehicle):
+        """
+        Ouvre le dialogue de paiement.
+        Le numéro de police est calculé automatiquement dans PaymentDialog
+        (même logique que PoliceNumberSelector, en lecture seule).
+        """
+        from addons.Automobiles.controllers.paiement_controller import PaymentController
+        from addons.Automobiles.views.payment_dialog import PaymentDialog
+        from core.database import SessionLocal
+        from core.widgets.global_loader import get_global_loader
+        from core.workers.database_worker import async_query
+
+        if not vehicle or not getattr(vehicle, 'id', None):
+            QMessageBox.warning(self, "Erreur", "Véhicule invalide.")
+            return
+
+        get_global_loader().show_loading("Récupération du contrat...")
+
+        def fetch():
+            session = SessionLocal()
+            try:
+                ctrl = PaymentController(session)
+                return ctrl.get_total_paiement_for_vehicle(vehicle.id)
+            finally:
+                session.close()
+
+        def on_loaded(payment_info):
+            get_global_loader().hide_loading()
+
+            if not payment_info or not payment_info.get('has_contract'):
+                QMessageBox.information(
+                    self, "Aucun contrat",
+                    f"Aucun contrat associé au véhicule {vehicle.immatriculation}.\n\n"
+                    f"Créez d'abord un contrat pour ce véhicule."
+                )
+                return
+
+            if payment_info.get('is_solde'):
+                QMessageBox.information(
+                    self, "Contrat soldé",
+                    f"Le contrat {payment_info['numero_police']} est déjà entièrement payé.\n"
+                    f"Prime totale : {payment_info['prime_totale_ttc']:,.0f} FCFA\n"
+                    f"Payé : {payment_info['montant_paye']:,.0f} FCFA".replace(",", " ")
+                )
+                self.load_vehicles_async()
+                return
+
+            contrat = payment_info['contrat']
+            compagnie_id = (
+                getattr(contrat, 'compagnie_id', None)
+                or getattr(vehicle, 'compagny_id', None)
+            )
+
+            if not compagnie_id and not payment_info.get('numero_police'):
+                QMessageBox.warning(
+                    self, "Compagnie manquante",
+                    "Impossible de déterminer la compagnie pour attribuer un numéro de police.\n"
+                    "Attribuez une compagnie au véhicule/contrat."
+                )
+                return
+
+            session = SessionLocal()
+            try:
+                ctrl = PaymentController(session)
+                dialog = PaymentDialog(
+                    controller=ctrl,
+                    vehicle=vehicle,
+                    payment_info=payment_info,
+                    current_user=self.current_user,
+                    parent=self,
+                    vehicle_controller=self.controller,   # ✅ contrôleur principal
+                    compagnie_id=compagnie_id,            # ✅ pour la plage de polices
+                )
+                dialog.payment_saved.connect(lambda _info: self.load_vehicles_async())
+                dialog.exec()
+            finally:
+                session.close()
+
+        def on_error(err):
+            get_global_loader().hide_loading()
+            QMessageBox.critical(self, "Erreur", f"Erreur de chargement: {err}")
+
+        async_query.execute(fetch, on_finished=on_loaded, on_error=on_error,
+                            show_loader=False)
+
     def refresh_data(self):
         """Rafraîchit toutes les données"""
         self.load_vehicles_async()
@@ -1465,7 +1760,6 @@ class VehiculeModuleView(QWidget):
         delete_action.triggered.connect(lambda: self.on_delete_vehicle(vehicle))
 
         return menu
-
 
     def _create_fleet_context_menu(self, fleet) -> QMenu:
         """Menu contextuel pour une flotte (remplace _create_fleet_actions_menu)."""

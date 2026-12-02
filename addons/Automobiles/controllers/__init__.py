@@ -12,6 +12,7 @@ from addons.Automobiles.controllers.automobile_controller import VehicleControll
 from addons.Automobiles.controllers.sinistre_controller import SinistreController
 from addons.Automobiles.controllers.expertise_controller import ExpertiseController
 from addons.Automobiles.controllers.garage_controller import GarageController, InterventionController
+from addons.Automobiles.controllers.avenant_controller import AvenantController
 
 
 class AutomobileMainController:
@@ -32,6 +33,7 @@ class AutomobileMainController:
         self.expertise = ExpertiseController(self.session, self.user_id)
         self.garage = GarageController(self.session, self.user_id)
         self.intervention = InterventionController(self.session, self.user_id)
+        self.avenants = AvenantController(self.session, current_user_id)
 
     def is_asac_available(self):
         """Vérifie si l'API ASAC est disponible"""

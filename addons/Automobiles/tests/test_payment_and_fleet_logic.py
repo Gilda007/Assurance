@@ -2,6 +2,7 @@ import sys
 import unittest
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -172,6 +173,36 @@ class TestAutomobileBusinessLogic(unittest.TestCase):
         flotte.vehicles = []
 
         self.assertEqual(flotte.prime_moyenne_par_vehicule, 0)
+
+    def test_fleet_totals_use_vehicle_guarantee_relations(self):
+        from addons.Automobiles.models.flottes_models import Fleet
+
+        class FleetStub:
+            id = 12
+
+            def __init__(self, vehicles):
+                self.vehicles = vehicles
+
+        vehicle = SimpleNamespace(
+            fleet_id=12,
+            is_active=True,
+            fleet_guarantees=SimpleNamespace(
+                rc=100, dr=20, vol=30, vb=40, in_garantie=50,
+                bris=60, ar=70, dta=80, ipt=90,
+            ),
+            guarantees=None,
+            pttc=550,
+            prime_nette=500,
+        )
+        fleet = FleetStub([vehicle])
+
+        Fleet.recalculer_totaux_depuis_vehicules(fleet)
+
+        self.assertEqual(fleet.total_rc, 100)
+        self.assertEqual(fleet.total_in, 50)
+        self.assertEqual(fleet.total_ipt, 90)
+        self.assertEqual(fleet.total_pttc, 550)
+        self.assertEqual(fleet.total_prime_nette, 500)
 
 
 if __name__ == "__main__":

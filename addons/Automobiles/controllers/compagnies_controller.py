@@ -10,6 +10,10 @@ from typing import Tuple, Optional, Dict, List
 import pandas as pd
 from addons.Automobiles.models.tarif_models import AutomobileTarif  # Assurez-vous du chemin d'import
 
+
+# Clés des garanties dont on stocke les taux de réduction par compagnie
+REDUCTION_KEYS = ['rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt']
+
 class CompagnieController:
     def __init__(self, db_session, current_user_id):
         self.db = db_session
@@ -43,22 +47,64 @@ class CompagnieController:
             "now": datetime.now()
         }
 
+    # def create_compagnie(self, data, user_id):
+    #     """
+    #     :param data: dict venant de get_data()
+    #     :param user_id: int (ID de l'utilisateur connecté)
+    #     """
+    #     print(user_id)
+    #     try:
+    #         # Récupération des IPs
+    #         local_ip = socket.gethostbyname(socket.gethostname())
+    #         try:
+    #             net_ip = requests.get('https://api.ipify.org', timeout=1).text
+    #         except:
+    #             net_ip = local_ip
+
+    #         nouvelle_cie = Compagnie(
+    #             **data,  # Injecte nom, code, email, telephone, adresse, num_debut, num_fin
+    #             create_by=user_id,
+    #             modify_by=user_id,
+    #             local_ip=local_ip,
+    #             network_ip=net_ip,
+    #             created_at=datetime.now(),
+    #             modify_at=datetime.now(),
+    #             is_active=True
+    #         )
+            
+    #         self.db.add(nouvelle_cie)
+    #         self.db.commit()
+    #         return True, "Enregistré"
+    #     except Exception as e:
+    #         self.db.rollback()
+    #         return False, str(e)
+
     def create_compagnie(self, data, user_id):
-        """
-        :param data: dict venant de get_data()
-        :param user_id: int (ID de l'utilisateur connecté)
-        """
-        print(user_id)
         try:
-            # Récupération des IPs
             local_ip = socket.gethostbyname(socket.gethostname())
             try:
                 net_ip = requests.get('https://api.ipify.org', timeout=1).text
-            except:
+            except Exception:
                 net_ip = local_ip
 
+            # ✅ Extraire les 9 taux de réduction du dict
+            reductions = self._extract_reductions(data)
+
+            # ✅ Construire un dict propre pour le modèle (éviter d'injecter
+            # des clés qui ne sont pas des colonnes)
+            payload = {
+                'code': data.get('code', '').strip().upper(),
+                'nom': data.get('nom', '').strip().upper(),
+                'email': data.get('email') or None,
+                'telephone': data.get('telephone') or None,
+                'adresse': data.get('adresse') or None,
+                'num_debut': data.get('num_debut') or None,
+                'num_fin': data.get('num_fin') or None,
+            }
+            payload.update(reductions)
+
             nouvelle_cie = Compagnie(
-                **data,  # Injecte nom, code, email, telephone, adresse, num_debut, num_fin
+                **payload,
                 create_by=user_id,
                 modify_by=user_id,
                 local_ip=local_ip,
@@ -67,38 +113,92 @@ class CompagnieController:
                 modify_at=datetime.now(),
                 is_active=True
             )
-            
+
             self.db.add(nouvelle_cie)
             self.db.commit()
             return True, "Enregistré"
         except Exception as e:
             self.db.rollback()
             return False, str(e)
-        
-    def update_compagnie(self, compagnie_id, form_data, user_login):
+
+    # def update_compagnie(self, compagnie_id, form_data, user_login):
+    #     """
+    #     Met à jour une compagnie et trace l'auteur de la modification.
+    #     """
+    #     try:
+    #         cie = self.db.query(Compagnie).filter(Compagnie.id == compagnie_id).first()
+    #         if not cie:
+    #             return False, "Compagnie introuvable."
+
+    #         audit = self._get_audit_data(user_login)
+
+    #         # Mise à jour des informations
+    #         cie.nom = form_data.get('nom', cie.nom).upper()
+    #         cie.email = form_data.get('email', cie.email)
+    #         cie.telephone = form_data.get('telephone', cie.telephone)
+    #         cie.adresse = form_data.get('adresse', cie.adresse)
+    #         cie.num_debut = form_data.get('num_debut', cie.num_debut)
+    #         cie.num_fin = form_data.get('num_fin', cie.num_fin)
+
+    #         # Mise à jour de l'audit de modification
+    #         cie.modify_by = audit['user']
+    #         cie.modify_at = audit['now']
+    #         cie.local_ip = audit['local_ip']
+    #         cie.network_ip = audit['network_ip']
+
+    #         self.db.commit()
+    #         return True, "Mise à jour effectuée."
+
+    #     except SQLAlchemyError as e:
+    #         self.db.rollback()
+    #         return False, str(e)
+
+    def update_compagnie(self, compagnie_id, form_data, user_id):
         """
-        Met à jour une compagnie et trace l'auteur de la modification.
+        Met à jour une compagnie (y compris les 9 taux de réduction)
+        et trace l'auteur de la modification.
         """
         try:
             cie = self.db.query(Compagnie).filter(Compagnie.id == compagnie_id).first()
             if not cie:
                 return False, "Compagnie introuvable."
 
-            audit = self._get_audit_data(user_login)
+            # Audit
+            try:
+                local_ip = socket.gethostbyname(socket.gethostname())
+                try:
+                    net_ip = requests.get('https://api.ipify.org', timeout=1).text
+                except Exception:
+                    net_ip = local_ip
+            except Exception:
+                local_ip = net_ip = "127.0.0.1"
 
-            # Mise à jour des informations
-            cie.nom = form_data.get('nom', cie.nom).upper()
-            cie.email = form_data.get('email', cie.email)
-            cie.telephone = form_data.get('telephone', cie.telephone)
-            cie.adresse = form_data.get('adresse', cie.adresse)
-            cie.num_debut = form_data.get('num_debut', cie.num_debut)
-            cie.num_fin = form_data.get('num_fin', cie.num_fin)
+            # Champs simples
+            if 'nom' in form_data:
+                cie.nom = form_data['nom'].strip().upper()
+            if 'code' in form_data:
+                cie.code = form_data['code'].strip().upper()
+            if 'email' in form_data:
+                cie.email = form_data['email'] or None
+            if 'telephone' in form_data:
+                cie.telephone = form_data['telephone'] or None
+            if 'adresse' in form_data:
+                cie.adresse = form_data['adresse'] or None
+            if 'num_debut' in form_data:
+                cie.num_debut = form_data['num_debut'] or None
+            if 'num_fin' in form_data:
+                cie.num_fin = form_data['num_fin'] or None
 
-            # Mise à jour de l'audit de modification
-            cie.modify_by = audit['user']
-            cie.modify_at = audit['now']
-            cie.local_ip = audit['local_ip']
-            cie.network_ip = audit['network_ip']
+            # ✅ Mise à jour des 9 taux de réduction
+            reductions = self._extract_reductions(form_data)
+            for key, value in reductions.items():
+                setattr(cie, key, value)
+
+            # Audit de modification
+            cie.modify_by = user_id
+            cie.modify_at = datetime.now()
+            cie.local_ip = local_ip
+            cie.network_ip = net_ip
 
             self.db.commit()
             return True, "Mise à jour effectuée."
@@ -146,29 +246,55 @@ class CompagnieController:
             print(f"Erreur DB get_all: {e}")
             return []
 
+    # def get_by_id(self, compagnie_id):
+    #     """
+    #     Récupère une compagnie spécifique par son ID.
+    #     """
+    #     try:
+    #         compagnie = self.db.query(Compagnie).filter(Compagnie.id == compagnie_id).first()
+    #         if compagnie:
+    #             # On retourne un dictionnaire pour faciliter le remplissage du formulaire
+    #             return {
+    #                 "id": compagnie.id,
+    #                 "code": compagnie.code,
+    #                 "nom": compagnie.nom,
+    #                 "email": compagnie.email,
+    #                 "telephone": compagnie.telephone,
+    #                 "adresse": compagnie.adresse,
+    #                 "num_debut": compagnie.num_debut,
+    #                 "num_fin": compagnie.num_fin
+    #             }
+    #         return None
+    #     except Exception as e:
+    #         print(f"Erreur lors de la récupération de la compagnie {compagnie_id}: {e}")
+    #         return None
+        
     def get_by_id(self, compagnie_id):
-        """
-        Récupère une compagnie spécifique par son ID.
-        """
+        """Récupère une compagnie et retourne un dict prêt pour le formulaire."""
         try:
             compagnie = self.db.query(Compagnie).filter(Compagnie.id == compagnie_id).first()
-            if compagnie:
-                # On retourne un dictionnaire pour faciliter le remplissage du formulaire
-                return {
-                    "id": compagnie.id,
-                    "code": compagnie.code,
-                    "nom": compagnie.nom,
-                    "email": compagnie.email,
-                    "telephone": compagnie.telephone,
-                    "adresse": compagnie.adresse,
-                    "num_debut": compagnie.num_debut,
-                    "num_fin": compagnie.num_fin
-                }
-            return None
+            if not compagnie:
+                return None
+
+            result = {
+                "id": compagnie.id,
+                "code": compagnie.code,
+                "nom": compagnie.nom,
+                "email": compagnie.email,
+                "telephone": compagnie.telephone,
+                "adresse": compagnie.adresse,
+                "num_debut": compagnie.num_debut,
+                "num_fin": compagnie.num_fin,
+            }
+            # ✅ Ajouter les 9 taux
+            for key in REDUCTION_KEYS:
+                result[f"red_{key}"] = getattr(compagnie, f"red_{key}", 0.0) or 0.0
+
+            return result
         except Exception as e:
             print(f"Erreur lors de la récupération de la compagnie {compagnie_id}: {e}")
             return None
-        
+
     def delete_compagnie_logic(self, compagnie_id, user_id):
         """Désactive une compagnie au lieu de la supprimer."""
         try:
@@ -186,31 +312,31 @@ class CompagnieController:
             self.db.rollback()
             return False, str(e)
     
-    def update_compagnie(self, cie_id, data, user_id):
-        try:
-            cie = self.db.query(Compagnie).filter(Compagnie.id == cie_id).first()
-            if not cie:
-                return False, "Compagnie introuvable"
+    # def update_compagnie(self, cie_id, data, user_id):
+    #     try:
+    #         cie = self.db.query(Compagnie).filter(Compagnie.id == cie_id).first()
+    #         if not cie:
+    #             return False, "Compagnie introuvable"
 
-            # Mise à jour des champs
-            cie.code = data.get('code', cie.code).upper()
-            cie.nom = data.get('nom', cie.nom).upper()
-            cie.email = data.get('email', cie.email)
-            cie.telephone = data.get('telephone', cie.telephone)
-            cie.adresse = data.get('adresse', cie.adresse)
-            cie.num_debut = data.get('num_debut', cie.num_debut)
-            cie.num_fin = data.get('num_fin', cie.num_fin)
+    #         # Mise à jour des champs
+    #         cie.code = data.get('code', cie.code).upper()
+    #         cie.nom = data.get('nom', cie.nom).upper()
+    #         cie.email = data.get('email', cie.email)
+    #         cie.telephone = data.get('telephone', cie.telephone)
+    #         cie.adresse = data.get('adresse', cie.adresse)
+    #         cie.num_debut = data.get('num_debut', cie.num_debut)
+    #         cie.num_fin = data.get('num_fin', cie.num_fin)
             
-            # Audit
-            cie.modify_by = user_id
-            cie.modify_at = datetime.now()
-            # cie.local_ip = ... (récupérer IP comme dans le create)
+    #         # Audit
+    #         cie.modify_by = user_id
+    #         cie.modify_at = datetime.now()
+    #         # cie.local_ip = ... (récupérer IP comme dans le create)
 
-            self.db.commit()
-            return True, "Mise à jour réussie"
-        except Exception as e:
-            self.db.rollback()
-            return False, str(e)
+    #         self.db.commit()
+    #         return True, "Mise à jour réussie"
+    #     except Exception as e:
+    #         self.db.rollback()
+    #         return False, str(e)
 
     def search_compagnies(self, search_text=""):
         """
@@ -273,6 +399,24 @@ class CompagnieController:
         except Exception as e:
             print(f"Erreur get_available_numbers: {e}")
             return [], 0, 0
+
+    def _extract_reductions(self, data: dict) -> dict:
+        """
+        Extrait les 9 taux de réduction depuis un dict de formulaire.
+        Retourne uniquement les clés présentes (pour ne pas écraser en update).
+        """
+        result = {}
+        for key in REDUCTION_KEYS:
+            field = f"red_{key}"
+            if field in data and data[field] is not None:
+                try:
+                    val = float(data[field])
+                    # Sécurité : on borne à [0, 100]
+                    val = max(0.0, min(100.0, val))
+                    result[field] = val
+                except (ValueError, TypeError):
+                    result[field] = 0.0
+        return result
     
     def get_next_available_number(self, compagnie_id):
         """Récupère le prochain numéro disponible pour une compagnie"""
@@ -374,4 +518,20 @@ class CompagnieController:
     def get_company_by_id(self, company_id: int) -> Optional[Compagnie]:
         """Récupère une compagnie par son ID"""
         return self.db.query(Compagnie).filter(Compagnie.id == company_id).first()
+
+    def get_reductions_by_compagnie(self, compagnie_id) -> Dict[str, float]:
+        """
+        Retourne les 9 taux de réduction { 'red_rc': 10.0, ... } pour une compagnie.
+        Utilisé par le formulaire véhicule pour pré-remplir les taux de garanties.
+        """
+        try:
+            cie = self.db.query(Compagnie).filter(Compagnie.id == compagnie_id).first()
+            if not cie:
+                return {f"red_{k}": 0.0 for k in REDUCTION_KEYS}
+
+            return {f"red_{k}": float(getattr(cie, f"red_{k}", 0.0) or 0.0)
+                    for k in REDUCTION_KEYS}
+        except Exception as e:
+            print(f"Erreur get_reductions_by_compagnie: {e}")
+            return {f"red_{k}": 0.0 for k in REDUCTION_KEYS}
     

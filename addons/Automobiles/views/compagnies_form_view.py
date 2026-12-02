@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
-                             QPushButton, QFrame, QLineEdit, QGraphicsDropShadowEffect, QWidget)
+                             QPushButton, QFrame, QLineEdit, QGraphicsDropShadowEffect, QWidget, QGridLayout)
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QDoubleValidator
 
 class FormulaireCreationCompagnie(QDialog):
     def __init__(self, parent=None, controller=None, current_user=None, data=None):
@@ -86,6 +86,37 @@ class FormulaireCreationCompagnie(QDialog):
 
         layout.addSpacing(20)
 
+        # --- SECTION TAUX DE RÉDUCTION GARANTIES (AJOUTÉE) ---
+        reduction_label = QLabel("TAUX DE RÉDUCTION DES GARANTIES (%)")
+        reduction_label.setStyleSheet(
+            "color: #3b82f6; font-size: 10px; font-weight: 900; margin-top: 10px;"
+        )
+        layout.addWidget(reduction_label)
+
+        # Grille 3x3 pour les 9 garanties
+        reduction_grid = QGridLayout()
+        reduction_grid.setSpacing(10)
+
+        # Mapping clé -> libellé affiché
+        garanties = [
+            ("rc",   "RC"),
+            ("dr",   "Défense & Recours"),
+            ("vol",  "Vol"),
+            ("vb",   "Vol Braquage"),
+            ("in",   "Incendie"),
+            ("bris", "Bris de Glace"),
+            ("ar",   "Accidents de Revers"),
+            ("dta",  "DTA"),
+            ("ipt",  "IPT"),
+        ]
+
+        for index, (key, label) in enumerate(garanties):
+            row, col = divmod(index, 3)
+            field_widget = self._create_reduction_field(key, label)
+            reduction_grid.addWidget(field_widget, row, col)
+
+        layout.addLayout(reduction_grid)
+
         # --- BOUTON DE VALIDATION ---
         self.btn_save = QPushButton("ENREGISTRER LA COMPAGNIE")
         self.btn_save.setFixedHeight(55)
@@ -130,17 +161,44 @@ class FormulaireCreationCompagnie(QDialog):
         setattr(self, f"input_{attr_name}", edit)
         return container
 
+    # def get_data(self):
+    #     """Retourne les données nettoyées pour le contrôleur"""
+    #     return {
+    #         "code": self.input_code.text().strip(),
+    #         "nom": self.input_nom.text().strip(),
+    #         "email": self.input_email.text().strip(),
+    #         "telephone": self.input_telephone.text().strip(),
+    #         "adresse": self.input_adresse.text().strip(),
+    #         "num_debut": self.input_num_debut.text().strip(),
+    #         "num_fin": self.input_num_fin.text().strip()
+    #     }
+
     def get_data(self):
         """Retourne les données nettoyées pour le contrôleur"""
-        return {
+        data = {
             "code": self.input_code.text().strip(),
             "nom": self.input_nom.text().strip(),
             "email": self.input_email.text().strip(),
             "telephone": self.input_telephone.text().strip(),
             "adresse": self.input_adresse.text().strip(),
             "num_debut": self.input_num_debut.text().strip(),
-            "num_fin": self.input_num_fin.text().strip()
+            "num_fin": self.input_num_fin.text().strip(),
         }
+
+        # Ajout des 9 taux de réduction
+        reduction_keys = ['rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt']
+        for key in reduction_keys:
+            field = getattr(self, f"input_red_{key}", None)
+            if field:
+                txt = field.text().strip().replace(",", ".")
+                try:
+                    data[f"red_{key}"] = float(txt) if txt else 0.0
+                except ValueError:
+                    data[f"red_{key}"] = 0.0
+            else:
+                data[f"red_{key}"] = 0.0
+
+        return data
     
     def accept(self):
         """Surcharge de la méthode accept pour ajouter un feedback visuel"""
@@ -155,6 +213,29 @@ class FormulaireCreationCompagnie(QDialog):
         # Appeler la méthode parente qui fermera le dialogue avec QDialog.Accepted
         super().accept()
 
+    # def set_data(self, data):
+    #     """Remplit les champs et adapte l'UI pour la modification."""
+    #     mapping = {
+    #         'nom': self.input_nom,
+    #         'code': self.input_code,
+    #         'email': self.input_email,
+    #         'telephone': self.input_telephone,
+    #         'adresse': self.input_adresse,
+    #         'num_debut': self.input_num_debut,
+    #         'num_fin': self.input_num_fin
+    #     }
+
+    #     for key, field in mapping.items():
+    #         if key in data:
+    #             field.setText(str(data[key]) if data[key] is not None else "")
+
+    #     # Verrouillage du code en mode édition
+    #     self.input_code.setReadOnly(True)
+    #     self.input_code.setStyleSheet(
+    #         self.input_code.styleSheet() + 
+    #         "background-color: #f8fafc; color: #64748b; border: 1px dashed #cbd5e1;"
+    #     )
+
     def set_data(self, data):
         """Remplit les champs et adapte l'UI pour la modification."""
         mapping = {
@@ -164,17 +245,25 @@ class FormulaireCreationCompagnie(QDialog):
             'telephone': self.input_telephone,
             'adresse': self.input_adresse,
             'num_debut': self.input_num_debut,
-            'num_fin': self.input_num_fin
+            'num_fin': self.input_num_fin,
         }
 
         for key, field in mapping.items():
             if key in data:
                 field.setText(str(data[key]) if data[key] is not None else "")
 
+        # Remplir les 9 taux de réduction
+        reduction_keys = ['rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt']
+        for key in reduction_keys:
+            field = getattr(self, f"input_red_{key}", None)
+            if field and f"red_{key}" in data:
+                val = data[f"red_{key}"]
+                field.setText(str(val) if val not in (None, 0) else "")
+
         # Verrouillage du code en mode édition
         self.input_code.setReadOnly(True)
         self.input_code.setStyleSheet(
-            self.input_code.styleSheet() + 
+            self.input_code.styleSheet() +
             "background-color: #f8fafc; color: #64748b; border: 1px dashed #cbd5e1;"
         )
 
@@ -205,21 +294,100 @@ class FormulaireCreationCompagnie(QDialog):
         # Tout est bon, on ferme avec le succès
         super().accept()
 
+    def _create_reduction_field(self, attr_name, label):
+        """Crée un champ de taux de réduction (%) avec suffixe %"""
+        container = QWidget()
+        lay = QVBoxLayout(container)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+
+        lbl = QLabel(label)
+        lbl.setStyleSheet(
+            "color: #94a3b8; font-size: 9px; font-weight: 800; "
+            "text-transform: uppercase;"
+        )
+
+        edit = QLineEdit()
+        edit.setPlaceholderText("0")
+        edit.setFixedHeight(36)
+        edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        edit.setValidator(QDoubleValidator(0.0, 100.0, 2, self))
+        edit.setStyleSheet("""
+            QLineEdit {
+                background-color: #f8fafc;
+                border: none;
+                border-bottom: 2px solid #f1f5f9;
+                border-radius: 6px;
+                padding-left: 8px;
+                padding-right: 24px;
+                color: #1e293b;
+                font-size: 12px;
+            }
+            QLineEdit:focus {
+                border-bottom: 2px solid #3b82f6;
+                background-color: white;
+            }
+        """)
+
+        # Ajouter un suffixe "%" visuel via un label superposé
+        suffix = QLabel("%", edit)
+        suffix.setStyleSheet(
+            "color: #94a3b8; font-size: 11px; font-weight: bold; "
+            "background: transparent; border: none;"
+        )
+        suffix.setFixedWidth(20)
+        suffix.move(edit.width() - 20, 10)
+
+        lay.addWidget(lbl)
+        lay.addWidget(edit)
+
+        setattr(self, f"input_red_{attr_name}", edit)
+        return container
+
+    # def set_read_only(self, is_read_only=True):
+    #     """Désactive tous les champs pour le mode consultation."""
+    #     # Liste des suffixes utilisés dans _create_field
+    #     attrs = ['code', 'nom', 'email', 'telephone', 'adresse', 'num_debut', 'num_fin']
+        
+    #     for attr in attrs:
+    #         field = getattr(self, f"input_{attr}", None)
+    #         if field:
+    #             field.setReadOnly(is_read_only)
+    #             if is_read_only:
+    #                 # Style visuel "Lecture seule" : pas de bordure, fond gris très léger
+    #                 field.setStyleSheet("background-color: #f8fafc; border: 1px solid #e2e8f0; color: #475569;")
+
+    #     if is_read_only:
+    #         self.btn_save.hide() # On cache le bouton enregistrer
+    #         # On change le titre si vous avez un self.title_label
+    #         if hasattr(self, 'title_label'):
+    #             self.title_label.setText("DÉTAILS DE LA COMPAGNIE")
+
     def set_read_only(self, is_read_only=True):
         """Désactive tous les champs pour le mode consultation."""
-        # Liste des suffixes utilisés dans _create_field
-        attrs = ['code', 'nom', 'email', 'telephone', 'adresse', 'num_debut', 'num_fin']
-        
+        attrs = ['code', 'nom', 'email', 'telephone', 'adresse',
+                'num_debut', 'num_fin']
+        reduction_keys = ['rc', 'dr', 'vol', 'vb', 'in', 'bris', 'ar', 'dta', 'ipt']
+
         for attr in attrs:
             field = getattr(self, f"input_{attr}", None)
             if field:
                 field.setReadOnly(is_read_only)
                 if is_read_only:
-                    # Style visuel "Lecture seule" : pas de bordure, fond gris très léger
-                    field.setStyleSheet("background-color: #f8fafc; border: 1px solid #e2e8f0; color: #475569;")
+                    field.setStyleSheet(
+                        "background-color: #f8fafc; border: 1px solid #e2e8f0; "
+                        "color: #475569;"
+                    )
+
+        for key in reduction_keys:
+            field = getattr(self, f"input_red_{key}", None)
+            if field:
+                field.setReadOnly(is_read_only)
+                if is_read_only:
+                    field.setStyleSheet(
+                        "background-color: #f8fafc; border: 1px solid #e2e8f0; "
+                        "color: #475569;"
+                    )
 
         if is_read_only:
-            self.btn_save.hide() # On cache le bouton enregistrer
-            # On change le titre si vous avez un self.title_label
-            if hasattr(self, 'title_label'):
-                self.title_label.setText("DÉTAILS DE LA COMPAGNIE")
+            self.btn_save.hide()

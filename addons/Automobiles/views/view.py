@@ -236,6 +236,21 @@ class VehicleMainView(QWidget):
     """Vue principale modernisée"""
 
     PAGE_PERMISSIONS = {
+        "dashboard": ("auto_vehicle", "READ"),
+        "vehicles": ("auto_vehicle", "READ"),
+        "contacts": ("auto_contact", "READ"),
+        "companies": ("auto_company", "READ"),
+        "contracts": ("auto_contract", "READ"),
+        "import": ("auto_vehicle", "EXPORT"),
+        "reports": ("auto_report", "READ"),
+        "settings": ("role", "UPDATE"),
+        "roles": ("role", "UPDATE"),
+        "sinistres": ("auto_sinistre", "READ"),
+        "expertises": ("auto_expertise", "READ"),
+        "garages": ("auto_garage", "READ"),
+    }
+
+    LEGACY_PAGE_PERMISSIONS = {
         "dashboard": None,
         "vehicles": Permissions.VEHICLE_VIEW,
         "contacts": Permissions.CONTACT_VIEW,
@@ -244,6 +259,7 @@ class VehicleMainView(QWidget):
         "import": Permissions.VEHICLE_EXPORT,
         "reports": Permissions.REPORT_VIEW,
         "settings": "admin_only",
+        "roles": "admin_only",
         "sinistres": Permissions.SINISTRE_VIEW,
         "expertises": Permissions.EXPERTISE_VIEW,
         "garages": Permissions.GARAGE_VIEW,
@@ -254,6 +270,12 @@ class VehicleMainView(QWidget):
         self.controller = controller
         self.user = user
         self.user_role = getattr(user, 'role', None) if user is not None else None
+        from addons.sinistres.services.permission_service import PermissionService
+        self.permission_service = PermissionService()
+        self.permission_service.init_default_roles(
+            getattr(user, 'id', None)
+        )
+        self._user_has_rbac_assignment = None
         self._page_factories = {}
         self.page_widgets = {}
         self.pages = []
@@ -660,6 +682,7 @@ class VehicleMainView(QWidget):
             ("garages",    "Garages",         "fa5s.tools",          "#0ea5e9"),
             ("import",     "Import ASAC",     "fa5s.upload",         "#64748b"),
             ("reports",    "Rapports",        "fa5s.chart-line",     "#84cc16"),
+            ("roles",      "Rôles & permissions", "fa5s.user-shield", "#dc2626"),
             ("settings",   "Paramètres",      "fa5s.cog",            "#475569"),
         ]
 
@@ -1128,6 +1151,8 @@ class VehicleMainView(QWidget):
         page_id = item.data(Qt.UserRole)
         if not page_id:
             return
+        if not self.can_access_page(page_id):
+            return
 
         self._highlight_sidebar_item(index)
 
@@ -1230,6 +1255,15 @@ class VehicleMainView(QWidget):
                 from addons.Automobiles.views.settings_view import SettingsView
                 page = SettingsView(self.controller, self.user)
 
+            elif page_id == 'roles':
+                from addons.sinistres.controllers.permission_controller import PermissionController
+                from addons.sinistres.views.roles_page import RolesPage
+                permission_controller = PermissionController()
+                permission_controller.set_current_user(self.user)
+                permission_controller.user_role_updated.connect(self._refresh_access)
+                permission_controller.roles_updated.connect(self._refresh_access)
+                page = RolesPage(permission_controller, self.user)
+
             else:
                 print(f"⚠️ Page inconnue : {page_id}")
                 return None
@@ -1289,13 +1323,53 @@ class VehicleMainView(QWidget):
             QTimer.singleShot(0, lambda: self.switch_page(0))
 
     def can_access_page(self, page_key: str) -> bool:
-        """Retourne True si le rôle courant peut accéder à la page."""
-        permission = self.PAGE_PERMISSIONS.get(page_key)
-        if permission is None:
-            return True
-        if permission == "admin_only":
+        """Vérifie l'accès dynamique, avec compatibilité des comptes non migrés."""
+        user_id = getattr(self.user, 'id', None)
+        if not user_id:
+            return False
+
+        if self._user_has_rbac_assignment is None:
+            from addons.sinistres.models.permissions import LometaUserRole
+            self._user_has_rbac_assignment = self.permission_service.session.query(
+                LometaUserRole.id
+            ).filter(LometaUserRole.utilisateur_id == user_id).first() is not None
+
+        if self._user_has_rbac_assignment:
+            permission = self.PAGE_PERMISSIONS.get(page_key)
+            if permission is None:
+                return False
+            resource, action = permission
+            return self.permission_service.has_permission(user_id, resource, action)
+
+        legacy_permission = self.LEGACY_PAGE_PERMISSIONS.get(page_key)
+        if legacy_permission == "admin_only":
             return self.user_role == Role.ADMIN.value or self.user_role == Role.ADMIN
-        return SecurityManager.has_permission(self.user_role, permission)
+        if legacy_permission is None:
+            return True
+        return SecurityManager.has_permission(self.user_role, legacy_permission)
+
+    def _refresh_access(self, *_):
+        """Réapplique les permissions après une modification des rôles."""
+        self._user_has_rbac_assignment = None
+        visible_rows = []
+        for row in range(self.sidebar.count()):
+            item = self.sidebar.item(row)
+            allowed = self.can_access_page(item.data(Qt.UserRole))
+            item.setHidden(not allowed)
+            if allowed:
+                visible_rows.append(row)
+
+        current_item = self.sidebar.currentItem()
+        if current_item and not self.can_access_page(current_item.data(Qt.UserRole)):
+            if visible_rows:
+                self.sidebar.setCurrentRow(visible_rows[0])
+            else:
+                if not hasattr(self, "_no_access_page"):
+                    self._no_access_page = self._build_error_widget(
+                        "permissions", "Aucune page accessible"
+                    )
+                    self.container.addWidget(self._no_access_page)
+                self.container.setCurrentWidget(self._no_access_page)
 
     def _build_sidebar_item(self, label: str, icon_name: str, icon_color: str) -> QWidget:
         """Construit un widget custom pour un item de la sidebar."""

@@ -1,2500 +1,2403 @@
-
-
-# from PySide6.QtWidgets import (
-#     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QTableWidget,
-#     QTableWidgetItem, QHeaderView, QLabel, QLineEdit, QComboBox,
-#     QFrame, QTabWidget, QGroupBox, QFormLayout, QDateEdit,
-#     QDoubleSpinBox, QTextEdit, QMessageBox, QMenu, QDialog,
-#     QDialogButtonBox, QGridLayout, QScrollArea, QSplitter,
-#     QToolBar, QToolButton, QStyle, QSizePolicy, QProgressBar,
-#     QCheckBox, QRadioButton, QButtonGroup
-# )
-# from PySide6.QtCore import Qt, Signal, QDate, QDateTime, QTimer
-# from PySide6.QtGui import QColor, QFont
-
-# from datetime import datetime, timedelta
-# from typing import List, Dict, Any, Optional
-
-# from addons.Automobiles.views.style import Colors, Fonts, Spacing
-# from addons.Automobiles.views.widgets.modern_card import ModernCard
-
-
-# class ContractView(QWidget):
-#     """Vue principale de gestion des contrats"""
-    
-#     contract_selected = Signal(dict)
-    
-#     def __init__(self, controller, user=None):
-#         super().__init__()
-#         self.controller = controller
-#         self.user = user
-#         self.contracts = []
-#         self.filtered_contracts = []
-        
-#         # ✅ Récupérer le contrôleur des contrats
-#         if hasattr(controller, 'contracts'):
-#             self.contract_ctrl = controller.contracts
-#         elif hasattr(controller, 'contract_controller'):
-#             self.contract_ctrl = controller.contract_controller
-#         else:
-#             self.contract_ctrl = None
-        
-#         self.setup_ui()
-#         self.load_data()
-        
-#         # Timer pour rafraîchissement auto
-#         self.refresh_timer = QTimer()
-#         self.refresh_timer.timeout.connect(self.load_data)
-#         self.refresh_timer.start(60000)  # 60 secondes
-    
-#     def setup_ui(self):
-#         """Configure l'interface"""
-#         layout = QVBoxLayout(self)
-#         layout.setContentsMargins(0, 0, 0, 0)
-#         layout.setSpacing(Spacing.LG)
-        
-#         # En-tête avec stats
-#         self.setup_stats_header()
-#         layout.addWidget(self.stats_card)
-        
-#         # Barre d'outils
-#         self.setup_toolbar()
-#         layout.addWidget(self.toolbar)
-        
-#         # Tableau des contrats
-#         self.setup_table()
-#         layout.addWidget(self.table_card)
-        
-#         # Onglets supplémentaires
-#         self.setup_tabs()
-#         layout.addWidget(self.tabs_widget)
-        
-#         # Barre de statut
-#         self.setup_status_bar()
-#         layout.addWidget(self.status_bar)
-    
-#     def setup_stats_header(self):
-#         """Configure l'en-tête avec statistiques"""
-#         self.stats_card = ModernCard(title="Aperçu des contrats", icon="📊")
-        
-#         stats_layout = QHBoxLayout()
-#         stats_layout.setSpacing(Spacing.XL)
-        
-#         stats_items = [
-#             ("total", "📄", "Total contrats", "0"),
-#             ("active", "✅", "Actifs", "0"),
-#             ("expiring", "⏰", "Échéance < 30j", "0"),
-#             ("revenue", "💰", "CA mensuel", "0 XAF")
-#         ]
-        
-#         self.stats_labels = {}
-#         for key, icon, title, default in stats_items:
-#             stat_widget = QFrame()
-#             stat_widget.setStyleSheet(f"""
-#                 QFrame {{
-#                     background: {Colors.WHITE};
-#                     border-radius: 12px;
-#                     padding: 12px;
-#                 }}
-#             """)
-            
-#             stat_layout = QHBoxLayout(stat_widget)
-#             stat_layout.setSpacing(Spacing.MD)
-            
-#             icon_label = QLabel(icon)
-#             icon_label.setStyleSheet("font-size: 24px;")
-            
-#             value_widget = QWidget()
-#             value_layout = QVBoxLayout(value_widget)
-#             value_layout.setSpacing(Spacing.XS)
-            
-#             value_label = QLabel(default)
-#             value_label.setStyleSheet(f"""
-#                 font-size: {Fonts.H3}px;
-#                 font-weight: {Fonts.BOLD};
-#                 color: {Colors.PRIMARY};
-#             """)
-            
-#             title_label = QLabel(title)
-#             title_label.setStyleSheet(f"""
-#                 font-size: {Fonts.SMALL}px;
-#                 color: {Colors.TEXT_SECONDARY};
-#             """)
-            
-#             value_layout.addWidget(value_label)
-#             value_layout.addWidget(title_label)
-            
-#             stat_layout.addWidget(icon_label)
-#             stat_layout.addWidget(value_widget)
-#             stat_layout.addStretch()
-            
-#             stats_layout.addWidget(stat_widget)
-#             self.stats_labels[key] = value_label
-        
-#         self.stats_card.add_layout(stats_layout)
-    
-#     def setup_toolbar(self):
-#         """Configure la barre d'outils"""
-#         self.toolbar = QFrame()
-#         self.toolbar.setStyleSheet(f"""
-#             QFrame {{
-#                 background: {Colors.WHITE};
-#                 border-radius: 12px;
-#                 padding: 8px;
-#             }}
-#         """)
-        
-#         toolbar_layout = QHBoxLayout(self.toolbar)
-#         toolbar_layout.setContentsMargins(Spacing.MD, Spacing.SM, Spacing.MD, Spacing.SM)
-#         toolbar_layout.setSpacing(Spacing.MD)
-        
-#         # Bouton nouveau contrat
-#         self.new_btn = QPushButton("➕ Nouveau contrat")
-#         self.new_btn.setStyleSheet(f"""
-#             QPushButton {{
-#                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-#                     stop:0 {Colors.PRIMARY}, stop:1 {Colors.PRIMARY_DARK});
-#                 color: {Colors.WHITE};
-#                 border-radius: 10px;
-#                 padding: 10px 20px;
-#                 font-weight: {Fonts.SEMIBOLD};
-#             }}
-#         """)
-#         self.new_btn.clicked.connect(self.on_new_contract)
-        
-#         # Barre de recherche
-#         self.search_input = QLineEdit()
-#         self.search_input.setPlaceholderText("🔍 Rechercher par police...")
-#         self.search_input.setFixedWidth(250)
-#         self.search_input.textChanged.connect(self.on_search)
-        
-#         # Filtre statut
-#         self.status_filter = QComboBox()
-#         self.status_filter.addItems(["Tous", "ACTIF", "PROFORMAT", "EXPIRE", "RESILIE", "ANNULE"])
-#         self.status_filter.setFixedWidth(140)
-#         self.status_filter.currentTextChanged.connect(self.on_filter_change)
-        
-#         # Bouton export
-#         self.export_btn = QPushButton("📎 Exporter")
-#         self.export_btn.setStyleSheet(f"""
-#             QPushButton {{
-#                 background: {Colors.SUCCESS};
-#                 color: {Colors.WHITE};
-#                 border-radius: 8px;
-#                 padding: 8px 16px;
-#             }}
-#         """)
-#         self.export_btn.clicked.connect(self.on_export)
-        
-#         # Bouton rafraîchir
-#         self.refresh_btn = QPushButton("🔄 Rafraîchir")
-#         self.refresh_btn.setStyleSheet(f"""
-#             QPushButton {{
-#                 background: {Colors.GRAY_100};
-#                 border-radius: 8px;
-#                 padding: 8px 16px;
-#             }}
-#         """)
-#         self.refresh_btn.clicked.connect(self.load_data)
-        
-#         toolbar_layout.addWidget(self.new_btn)
-#         toolbar_layout.addStretch()
-#         toolbar_layout.addWidget(self.search_input)
-#         toolbar_layout.addWidget(self.status_filter)
-#         toolbar_layout.addWidget(self.export_btn)
-#         toolbar_layout.addWidget(self.refresh_btn)
-    
-#     def setup_table(self):
-#         """Configure le tableau des contrats"""
-#         self.table_card = ModernCard(title="Liste des contrats", icon="📄")
-        
-#         self.table = QTableWidget()
-#         self.table.setColumnCount(9)
-#         self.table.setHorizontalHeaderLabels([
-#             "Police", "Souscripteur", "Véhicule", "Début", "Fin",
-#             "Prime TTC", "Statut", "Paiement", "Actions"
-#         ])
-        
-#         # Configuration des colonnes
-#         header = self.table.horizontalHeader()
-#         for i in range(8):
-#             header.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
-#         header.setSectionResizeMode(8, QHeaderView.ResizeMode.Fixed)
-#         self.table.setColumnWidth(8, 120)
-        
-#         self.table.setAlternatingRowColors(True)
-#         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-#         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-#         self.table.setSortingEnabled(True)
-#         self.table.doubleClicked.connect(self.on_contract_double_clicked)
-        
-#         self.table_card.add_widget(self.table)
-    
-#     def setup_tabs(self):
-#         """Configure les onglets supplémentaires"""
-#         self.tabs_widget = QTabWidget()
-#         self.tabs_widget.setStyleSheet(f"""
-#             QTabWidget::pane {{
-#                 background-color: {Colors.WHITE};
-#                 border: 1px solid {Colors.BORDER};
-#                 border-radius: 12px;
-#             }}
-#             QTabBar::tab {{
-#                 padding: 10px 20px;
-#                 margin-right: 4px;
-#             }}
-#         """)
-        
-#         # Onglet Échéances
-#         expiring_tab = self.create_expiring_tab()
-#         self.tabs_widget.addTab(expiring_tab, "📅 Échéances")
-        
-#         # Onglet Statistiques
-#         stats_tab = self.create_stats_tab()
-#         self.tabs_widget.addTab(stats_tab, "📊 Statistiques")
-    
-#     def create_expiring_tab(self):
-#         """Crée l'onglet des échéances"""
-#         tab = QWidget()
-#         layout = QVBoxLayout(tab)
-        
-#         self.expiring_table = QTableWidget()
-#         self.expiring_table.setColumnCount(5)
-#         self.expiring_table.setHorizontalHeaderLabels(["Police", "Souscripteur", "Date fin", "Jours restants", "Action"])
-#         self.expiring_table.setAlternatingRowColors(True)
-        
-#         layout.addWidget(self.expiring_table)
-        
-#         return tab
-    
-#     def create_stats_tab(self):
-#         """Crée l'onglet des statistiques"""
-#         tab = QWidget()
-#         layout = QVBoxLayout(tab)
-        
-#         stats_text = QLabel("Statistiques détaillées des contrats")
-#         stats_text.setStyleSheet(f"font-size: {Fonts.H5}px; font-weight: {Fonts.MEDIUM};")
-#         layout.addWidget(stats_text)
-        
-#         # TODO: Ajouter des graphiques
-        
-#         return tab
-    
-#     def setup_status_bar(self):
-#         """Configure la barre de statut"""
-#         self.status_bar = QFrame()
-#         self.status_bar.setStyleSheet(f"""
-#             QFrame {{
-#                 background-color: {Colors.GRAY_50};
-#                 border-radius: 10px;
-#             }}
-#         """)
-        
-#         status_layout = QHBoxLayout(self.status_bar)
-#         status_layout.setContentsMargins(Spacing.MD, Spacing.SM, Spacing.MD, Spacing.SM)
-        
-#         self.status_label = QLabel("Prêt")
-#         self.status_label.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
-#         self.status_count = QLabel("0 contrats")
-#         self.status_count.setStyleSheet(f"color: {Colors.TEXT_MUTED}; font-size: 12px;")
-        
-#         status_layout.addWidget(self.status_label)
-#         status_layout.addStretch()
-#         status_layout.addWidget(self.status_count)
-    
-#     # ============================================================
-#     # CHARGEMENT DES DONNÉES
-#     # ============================================================
-    
-#     def load_data(self):
-#         """Charge les données des contrats depuis la base"""
-#         if not self.contract_ctrl:
-#             self.status_label.setText("Contrôleur non disponible")
-#             return
-        
-#         try:
-#             # ✅ Récupérer tous les contrats
-#             contracts = self.controller.contracts.get_all_contracts(limit=100, with_relations=True)
-            
-#             # ✅ Convertir en dictionnaires pour la vue
-#             self.contracts_summary = []
-#             for contract in contracts:
-#                 summary = self.contract_ctrl.get_contract_summary(contract.id)
-#                 if summary:
-#                     self.contracts_summary.append(summary)
-            
-#             self.filtered_contracts = self.contracts_summary.copy()
-#             self.refresh_table()
-#             self.update_stats()
-#             self.update_expiring_table()
-            
-#             self.status_count.setText(f"{len(self.contracts_summary)} contrats")
-#             self.status_label.setText("✅ Données chargées")
-            
-#         except Exception as e:
-#             self.status_label.setText(f"❌ Erreur: {str(e)}")
-#             print(f"Erreur chargement contrats: {e}")
-#             import traceback
-#             traceback.print_exc()
-    
-#     # def refresh_table(self):
-#     #     """Rafraîchit le tableau"""
-#     #     self.table.setRowCount(len(self.filtered_contracts))
-        
-#     #     for row, contract in enumerate(self.filtered_contracts):
-#     #         # Numéro police
-#     #         police = getattr(contract, 'numero_police', '-')
-#     #         self.table.setItem(row, 0, QTableWidgetItem(police))
-            
-#     #         # Souscripteur
-#     #         owner = getattr(contract, 'owner', None)
-#     #         if owner:
-#     #             owner_name = getattr(owner, 'nom', getattr(owner, 'name', f"ID:{owner.id}"))
-#     #         else:
-#     #             owner_name = '-'
-#     #         self.table.setItem(row, 1, QTableWidgetItem(owner_name))
-            
-#     #         # Véhicule
-#     #         vehicle = getattr(contract, 'vehicle', None)
-#     #         if vehicle:
-#     #             vehicle_plate = getattr(vehicle, 'immatriculation', '-')
-#     #         else:
-#     #             vehicle_plate = '-'
-#     #         self.table.setItem(row, 2, QTableWidgetItem(vehicle_plate))
-            
-#     #         # Dates
-#     #         start = getattr(contract, 'date_debut', None)
-#     #         start_str = start.strftime("%d/%m/%Y") if start else '-'
-#     #         self.table.setItem(row, 3, QTableWidgetItem(start_str))
-            
-#     #         end = getattr(contract, 'date_fin', None)
-#     #         end_str = end.strftime("%d/%m/%Y") if end else '-'
-#     #         self.table.setItem(row, 4, QTableWidgetItem(end_str))
-            
-#     #         # Prime
-#     #         prime = getattr(contract, 'prime_totale_ttc', 0)
-#     #         prime_str = f"XAF {prime:,.0f}".replace(",", " ")
-#     #         self.table.setItem(row, 5, QTableWidgetItem(prime_str))
-            
-#     #         # Statut avec couleur
-#     #         status = getattr(contract, 'statut', 'INCONNU')
-#     #         if hasattr(status, 'value'):
-#     #             status = status.value
-#     #         status_item = QTableWidgetItem(self.get_status_label(status))
-#     #         status_colors = {
-#     #             'ACTIF': Colors.SUCCESS,
-#     #             'PROFORMAT': Colors.WARNING,
-#     #             'EXPIRE': Colors.DANGER,
-#     #             'RESILIE': Colors.DANGER,
-#     #             'ANNULE': Colors.TEXT_MUTED
-#     #         }
-#     #         status_item.setForeground(QColor(status_colors.get(status.upper(), Colors.TEXT_SECONDARY)))
-#     #         self.table.setItem(row, 6, status_item)
-            
-#     #         # Paiement
-#     #         payment = getattr(contract, 'statut_paiement', 'NON_PAYE')
-#     #         payment_item = QTableWidgetItem(self.get_payment_label(payment))
-#     #         payment_color = Colors.SUCCESS if payment == "PAYE" else Colors.WARNING
-#     #         payment_item.setForeground(QColor(payment_color))
-#     #         self.table.setItem(row, 7, payment_item)
-            
-#     #         # Actions
-#     #         actions_widget = self.create_actions_widget(contract)
-#     #         self.table.setCellWidget(row, 8, actions_widget)
-    
-#     def refresh_table(self):
-#         """Rafraîchit le tableau avec les données résumées"""
-#         self.table.setRowCount(len(self.filtered_contracts))
-        
-#         for row, contract in enumerate(self.filtered_contracts):
-#             # Numéro police
-#             police = contract.get('numero_police', '-')
-#             self.table.setItem(row, 0, QTableWidgetItem(police))
-            
-#             # Souscripteur
-#             owner_name = contract.get('owner_name', '-')
-#             self.table.setItem(row, 1, QTableWidgetItem(owner_name))
-            
-#             # Véhicule
-#             vehicle_plate = contract.get('vehicle_plate', '-')
-#             self.table.setItem(row, 2, QTableWidgetItem(vehicle_plate))
-            
-#             # Dates
-#             start_str = contract.get('date_debut', '-')
-#             self.table.setItem(row, 3, QTableWidgetItem(start_str))
-            
-#             end_str = contract.get('date_fin', '-')
-#             self.table.setItem(row, 4, QTableWidgetItem(end_str))
-            
-#             # Prime
-#             prime = contract.get('prime_totale_ttc', 0)
-#             prime_str = f"XAF {prime:,.0f}".replace(",", " ")
-#             self.table.setItem(row, 5, QTableWidgetItem(prime_str))
-            
-#             # Statut avec couleur - ✅ CORRECTION : Convertir en string
-#             status = contract.get('statut', 'INCONNU')
-#             # Si status est un Enum, convertir en string
-#             if hasattr(status, 'value'):
-#                 status_str = status.value
-#             else:
-#                 status_str = str(status)
-            
-#             status_label = contract.get('statut_label', status_str)
-#             status_item = QTableWidgetItem(str(status_label))  # ✅ Forcer la conversion en string
-#             status_colors = {
-#                 'ACTIF': Colors.SUCCESS,
-#                 'PROFORMAT': Colors.WARNING,
-#                 'EXPIRE': Colors.DANGER,
-#                 'RESILIE': Colors.DANGER,
-#                 'ANNULE': Colors.TEXT_MUTED
-#             }
-#             status_item.setForeground(QColor(status_colors.get(status_str, Colors.TEXT_SECONDARY)))
-#             self.table.setItem(row, 6, status_item)
-            
-#             # Paiement - ✅ CORRECTION : Forcer la conversion en string
-#             payment = contract.get('statut_paiement', 'NON_PAYE')
-#             payment_label = contract.get('statut_paiement_label', str(payment))
-#             payment_item = QTableWidgetItem(str(payment_label))  # ✅ Forcer la conversion en string
-#             payment_color = Colors.SUCCESS if payment == "PAYE" else Colors.WARNING
-#             payment_item.setForeground(QColor(payment_color))
-#             self.table.setItem(row, 7, payment_item)
-            
-#             # Actions
-#             actions_widget = self.create_actions_widget(contract)
-#             self.table.setCellWidget(row, 8, actions_widget)
-
-#     def get_status_label(self, status):
-#         """Retourne le libellé du statut"""
-#         status = status.upper() if status else 'INCONNU'
-#         labels = {
-#             'ACTIF': '✅ Actif',
-#             'PROFORMAT': '📝 Proformat',
-#             'EXPIRE': '⏰ Expiré',
-#             'RESILIE': '❌ Résilié',
-#             'ANNULE': '🚫 Annulé'
-#         }
-#         return labels.get(status, status)
-    
-#     def get_payment_label(self, payment):
-#         """Retourne le libellé du paiement"""
-#         payment = payment.upper() if payment else 'NON_PAYE'
-#         labels = {
-#             'PAYE': '✅ Payé',
-#             'PARTIEL': '⏳ Partiel',
-#             'NON_PAYE': '⏳ En attente'
-#         }
-#         return labels.get(payment, payment)
-    
-#     def create_actions_widget(self, contract):
-#         """Crée les boutons d'action"""
-#         widget = QWidget()
-#         layout = QHBoxLayout(widget)
-#         layout.setContentsMargins(Spacing.XS, Spacing.XS, Spacing.XS, Spacing.XS)
-#         layout.setSpacing(Spacing.XS)
-        
-#         view_btn = QPushButton("👁️")
-#         view_btn.setFixedSize(28, 28)
-#         view_btn.setToolTip("Voir détails")
-#         view_btn.clicked.connect(lambda: self.on_view_contract(contract))
-        
-#         edit_btn = QPushButton("✏️")
-#         edit_btn.setFixedSize(28, 28)
-#         edit_btn.setToolTip("Modifier")
-#         edit_btn.clicked.connect(lambda: self.on_edit_contract(contract))
-        
-#         delete_btn = QPushButton("🗑️")
-#         delete_btn.setFixedSize(28, 28)
-#         delete_btn.setToolTip("Supprimer")
-#         delete_btn.clicked.connect(lambda: self.on_delete_contract(contract))
-        
-#         layout.addWidget(view_btn)
-#         layout.addWidget(edit_btn)
-#         layout.addWidget(delete_btn)
-        
-#         return widget
-    
-#     def update_stats(self):
-#         """Met à jour les statistiques"""
-#         total = len(self.contracts_summary)
-#         active = sum(1 for c in self.contracts_summary if c.get('statut') == 'ACTIF')
-        
-#         # Contrats expirant dans 30 jours
-#         today = datetime.now().date()
-#         expiring = 0
-#         for c in self.contracts_summary:
-#             date_fin = c.get('date_fin')
-#             if date_fin and date_fin != '-':
-#                 try:
-#                     end_date = datetime.strptime(date_fin, "%d/%m/%Y").date()
-#                     days_left = (end_date - today).days
-#                     if 0 <= days_left <= 30:
-#                         expiring += 1
-#                 except:
-#                     pass
-        
-#         # CA mensuel
-#         total_premium = sum(c.get('prime_totale_ttc', 0) for c in self.contracts_summary)
-#         monthly_revenue = total_premium / 12 if total > 0 else 0
-        
-#         self.stats_labels["total"].setText(str(total))
-#         self.stats_labels["active"].setText(str(active))
-#         self.stats_labels["expiring"].setText(str(expiring))
-#         self.stats_labels["revenue"].setText(f"XAF {monthly_revenue:,.0f}".replace(",", " "))
-    
-#     def update_expiring_table(self):
-#         """Met à jour le tableau des échéances"""
-#         from datetime import datetime
-        
-#         today = datetime.now().date()
-#         expiring_contracts = []
-        
-#         for contract in self.contracts_summary:
-#             date_fin = contract.get('date_fin')
-#             if date_fin and date_fin != '-':
-#                 try:
-#                     end_date = datetime.strptime(date_fin, "%d/%m/%Y").date()
-#                     days_left = (end_date - today).days
-#                     if 0 <= days_left <= 30:
-#                         expiring_contracts.append((contract, days_left))
-#                 except:
-#                     pass
-        
-#         expiring_contracts.sort(key=lambda x: x[1])
-        
-#         self.expiring_table.setRowCount(len(expiring_contracts))
-        
-#         for row, (contract, days_left) in enumerate(expiring_contracts):
-#             police = contract.get('numero_police', '-')
-#             self.expiring_table.setItem(row, 0, QTableWidgetItem(str(police)))  # ✅ Conversion en string
-            
-#             owner_name = contract.get('owner_name', '-')
-#             self.expiring_table.setItem(row, 1, QTableWidgetItem(str(owner_name)))  # ✅ Conversion en string
-            
-#             date_fin = contract.get('date_fin', '-')
-#             self.expiring_table.setItem(row, 2, QTableWidgetItem(str(date_fin)))  # ✅ Conversion en string
-            
-#             days_item = QTableWidgetItem(f"{days_left} jours")
-#             if days_left <= 7:
-#                 days_item.setForeground(QColor(Colors.DANGER))
-#             elif days_left <= 15:
-#                 days_item.setForeground(QColor(Colors.WARNING))
-#             self.expiring_table.setItem(row, 3, days_item)
-            
-#             renew_btn = QPushButton("Renouveler")
-#             renew_btn.setFixedWidth(100)
-#             renew_btn.setStyleSheet(f"""
-#                 QPushButton {{
-#                     background-color: {Colors.PRIMARY};
-#                     color: white;
-#                     border-radius: 6px;
-#                     padding: 4px 8px;
-#                 }}
-#             """)
-#             renew_btn.clicked.connect(lambda checked, c=contract: self.on_renew_contract(c))
-#             self.expiring_table.setCellWidget(row, 4, renew_btn)
-
-
-#     # ============================================================
-#     # ACTIONS
-#     # ============================================================
-    
-#     def on_new_contract(self):
-#         """Crée un nouveau contrat"""
-#         # TODO: Implémenter le dialogue de création
-#         QMessageBox.information(self, "Nouveau contrat", "Fonction à implémenter")
-    
-#     def on_edit_contract(self, contract):
-#         """Modifie un contrat"""
-#         # TODO: Implémenter le dialogue de modification
-#         QMessageBox.information(self, "Modifier", f"Contrat: {getattr(contract, 'numero_police', '-')}")
-    
-#     def on_view_contract(self, contract):
-#         """Affiche les détails d'un contrat"""
-#         police = getattr(contract, 'numero_police', '-')
-#         owner = getattr(contract, 'owner', None)
-#         owner_name = getattr(owner, 'nom', 'N/A') if owner else 'N/A'
-#         prime = getattr(contract, 'prime_totale_ttc', 0)
-#         status = getattr(contract, 'statut', 'INCONNU')
-        
-#         QMessageBox.information(
-#             self,
-#             "Détails du contrat",
-#             f"📄 Contrat: {police}\n"
-#             f"👤 Souscripteur: {owner_name}\n"
-#             f"💰 Prime: XAF {prime:,.0f}\n"
-#             f"📌 Statut: {status}\n"
-#             f"📅 Début: {getattr(contract, 'date_debut', '-')}\n"
-#             f"📅 Fin: {getattr(contract, 'date_fin', '-')}"
-#         )
-    
-#     def on_delete_contract(self, contract):
-#         """Supprime un contrat"""
-#         reply = QMessageBox.question(
-#             self,
-#             "Confirmation",
-#             f"Êtes-vous sûr de vouloir supprimer le contrat {getattr(contract, 'numero_police', '-')} ?",
-#             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-#         )
-        
-#         if reply == QMessageBox.StandardButton.Yes:
-#             if self.contract_ctrl:
-#                 success, message = self.contract_ctrl.delete_contract(contract.id, 1)
-#                 if success:
-#                     QMessageBox.information(self, "Succès", "Contrat supprimé")
-#                     self.load_data()
-#                 else:
-#                     QMessageBox.critical(self, "Erreur", message)
-    
-#     def on_renew_contract(self, contract):
-#         """Renouvelle un contrat"""
-#         reply = QMessageBox.question(
-#             self,
-#             "Renouvellement",
-#             f"Voulez-vous renouveler le contrat {getattr(contract, 'numero_police', '-')} pour un an ?",
-#             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-#         )
-        
-#         if reply == QMessageBox.StandardButton.Yes:
-#             # TODO: Implémenter le renouvellement
-#             QMessageBox.information(self, "Renouvellement", "Fonction à implémenter")
-    
-#     def on_search(self, text):
-#         """Recherche de contrats"""
-#         if not text:
-#             self.filtered_contracts = self.contracts.copy()
-#         else:
-#             text_lower = text.lower()
-#             self.filtered_contracts = [
-#                 c for c in self.contracts
-#                 if text_lower in getattr(c, 'numero_police', '').lower()
-#             ]
-#         self.refresh_table()
-    
-#     def on_filter_change(self):
-#         """Filtre par statut"""
-#         status = self.status_filter.currentText()
-#         if status == "Tous":
-#             self.filtered_contracts = self.contracts.copy()
-#         else:
-#             self.filtered_contracts = [
-#                 c for c in self.contracts
-#                 if getattr(c, 'statut', '').upper() == status
-#             ]
-#         self.refresh_table()
-    
-#     def on_export(self):
-#         """Exporte les données"""
-#         QMessageBox.information(self, "Export", "Fonction d'export à implémenter")
-    
-#     def on_contract_double_clicked(self, index):
-#         """Double-clic sur un contrat"""
-#         row = index.row()
-#         if row < len(self.filtered_contracts):
-#             contract = self.filtered_contracts[row]
-#             self.on_view_contract(contract)
-    
-#     def refresh_data(self):
-#         """Rafraîchit les données"""
-#         self.load_data()
-
 # addons/Automobiles/views/contract_view.py
 """
-Vue de gestion des contrats d'assurance - Version complète avec ScrollArea
-Design moderne, fonctionnalités avancées et interface responsive
+Vue de gestion des contrats d'assurance — Design aligné sur EvaluationsPage
 """
 
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QTableWidget,
-    QTableWidgetItem, QHeaderView, QLabel, QLineEdit, QComboBox,
-    QFrame, QTabWidget, QGroupBox, QFormLayout, QDateEdit,
-    QDoubleSpinBox, QTextEdit, QMessageBox, QMenu, QDialog,
-    QDialogButtonBox, QGridLayout, QScrollArea, QSplitter,
-    QToolBar, QToolButton, QStyle, QSizePolicy, QProgressBar,
-    QCheckBox, QRadioButton, QButtonGroup, QStackedWidget,
-    QListWidget, QListWidgetItem, QSplitterHandle
-)
-from PySide6.QtCore import Qt, Signal, QDate, QDateTime, QTimer, QPropertyAnimation, QEasingCurve
-from PySide6.QtGui import QColor, QFont, QAction, QIcon, QPixmap
-
+# ─── Standard library ───────────────────────────────────────────────
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
-import json
 import csv
 
+# ─── PySide6 — Widgets ──────────────────────────────────────────────
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QFormLayout,
+    QTableWidget, QTableWidgetItem, QHeaderView,
+    QLabel, QLineEdit, QComboBox, QDateEdit, QTextEdit,
+    QPushButton, QToolButton, QFrame, QGroupBox,
+    QTabWidget, QScrollArea, QSplitter, QStackedWidget,
+    QListWidget, QListWidgetItem,
+    QDialog, QDialogButtonBox, QMessageBox, QMenu,
+    QDoubleSpinBox, QSpinBox, QProgressBar,
+    QCheckBox, QRadioButton, QButtonGroup,
+    QToolBar, QStyle, QSizePolicy,
+    QAbstractItemView, QGraphicsDropShadowEffect,
+)
+
+# ─── PySide6 — Core ─────────────────────────────────────────────────
+from PySide6.QtCore import (
+    Qt, Signal, Slot,
+    QDate, QDateTime, QTimer,
+    QSize, QPropertyAnimation, QEasingCurve,
+)
+
+# ─── PySide6 — Gui ──────────────────────────────────────────────────
+from PySide6.QtGui import (
+    QColor, QFont, QIcon, QPixmap, QAction,
+)
+
+# ─── Icônes FontAwesome ─────────────────────────────────────────────
+import qtawesome as qta
+
+# ─── Styles & widgets maison ────────────────────────────────────────
 from addons.Automobiles.views.style import Colors, Fonts, Spacing
 from addons.Automobiles.views.widgets.modern_card import ModernCard
 from addons.Automobiles.views.animations import PageTransitionManager
 
+# ─── Widgets réutilisés depuis evaluation_page ──────────────────────
+# StatCard, StatusBadge, BoolBadge, make_icon_label, _safe_bool
+# sont définis dans sinistres/views/evaluation_page.py et réutilisables ici.
 
-class ContractDialog(QDialog):
-    """Dialogue de création/édition de contrat - Version améliorée avec ScrollArea"""
+
+
+class StatCard(QFrame):
+    """Carte statistique moderne avec icône FontAwesome"""
     
-    def __init__(self, controller, contract_id: int = None, parent=None):
+    def __init__(self, icon_name: str, title: str, value: str, 
+                 color_bg: str, color_fg: str, parent=None):
         super().__init__(parent)
-        self.controller = controller
-        self.contract_id = contract_id
-        self.setup_ui()
-        
-        if contract_id:
-            self.load_contract()
-            self.setWindowTitle("✏️ Modifier le contrat")
-        else:
-            self.setWindowTitle("➕ Nouveau contrat")
-    
-    def setup_ui(self):
-        self.setMinimumSize(850, 750)
-        self.setStyleSheet(f"""
-            QDialog {{
-                background-color: {Colors.BACKGROUND};
-                border-radius: 16px;
-            }}
-            QGroupBox {{
-                font-weight: {Fonts.SEMIBOLD};
-                border: 2px solid {Colors.BORDER};
+        self.setMinimumHeight(90)
+        self.setStyleSheet("""
+            QFrame {
+                background: white;
+                border: 1px solid #e2e8f0;
                 border-radius: 12px;
-                margin-top: 14px;
-                padding-top: 14px;
-                background: {Colors.WHITE};
-            }}
-            QGroupBox::title {{
-                subcontrol-origin: margin;
-                left: 16px;
-                padding: 0 10px;
-                color: {Colors.PRIMARY};
-            }}
-            QLabel {{
-                color: {Colors.TEXT_SECONDARY};
-                font-weight: 500;
-            }}
-            QLineEdit, QComboBox, QDateEdit, QTextEdit, QDoubleSpinBox {{
-                border: 2px solid {Colors.BORDER};
-                border-radius: 8px;
-                padding: 8px 12px;
-                background: {Colors.WHITE};
-                font-size: 13px;
-            }}
-            QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QTextEdit:focus {{
-                border-color: {Colors.PRIMARY};
-                background: {Colors.PRIMARY_LIGHT};
-            }}
-            QScrollArea {{
-                border: none;
-                background: transparent;
-            }}
-            QScrollBar:vertical {{
-                background: {Colors.GRAY_100};
-                width: 8px;
-                border-radius: 4px;
-            }}
-            QScrollBar::handle:vertical {{
-                background: {Colors.GRAY_400};
-                border-radius: 4px;
-                min-height: 20px;
-            }}
-            QScrollBar::handle:vertical:hover {{
-                background: {Colors.PRIMARY};
-            }}
+            }
         """)
         
-        layout = QVBoxLayout(self)
-        layout.setSpacing(Spacing.LG)
-        layout.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.XL)
+        shadow = QGraphicsDropShadowEffect()
+        shadow.setBlurRadius(8)
+        shadow.setColor(QColor(0, 0, 0, 12))
+        shadow.setOffset(0, 2)
+        self.setGraphicsEffect(shadow)
         
-        # En-tête
-        header = self.create_header()
-        layout.addWidget(header)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(14)
         
-        # ScrollArea pour le formulaire
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        
-        form_widget = QWidget()
-        form_layout = QVBoxLayout(form_widget)
-        form_layout.setSpacing(Spacing.LG)
-        form_layout.setContentsMargins(Spacing.MD, Spacing.MD, Spacing.MD, Spacing.MD)
-        
-        # Sections du formulaire
-        form_layout.addWidget(self.create_general_section())
-        form_layout.addWidget(self.create_dates_section())
-        form_layout.addWidget(self.create_finance_section())
-        form_layout.addWidget(self.create_garanties_section())
-        form_layout.addWidget(self.create_notes_section())
-        
-        form_layout.addStretch()
-        scroll.setWidget(form_widget)
-        layout.addWidget(scroll)
-        
-        # Boutons
-        layout.addWidget(self.create_buttons())
-    
-    def create_header(self):
-        """Crée l'en-tête avec progression"""
-        header = QFrame()
-        header.setStyleSheet(f"""
+        # ✅ Conteneur d'icône avec FontAwesome
+        icon_container = QFrame()
+        icon_container.setFixedSize(48, 48)
+        icon_container.setStyleSheet(f"""
             QFrame {{
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 {Colors.PRIMARY}, stop:1 {Colors.PRIMARY_DARK});
-                border-radius: 12px;
-                padding: 16px;
-            }}
-        """)
-        
-        layout = QHBoxLayout(header)
-        
-        title = QLabel("📋 " + ("Modification" if self.contract_id else "Création") + " du contrat")
-        title.setStyleSheet(f"""
-            color: {Colors.WHITE};
-            font-size: 18px;
-            font-weight: {Fonts.BOLD};
-        """)
-        
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setStyleSheet(f"""
-            QProgressBar {{
-                border: none;
-                background: rgba(255,255,255,0.2);
-                border-radius: 6px;
-                height: 8px;
-            }}
-            QProgressBar::chunk {{
-                background: {Colors.WHITE};
-                border-radius: 6px;
-            }}
-        """)
-        self.progress_bar.setFixedWidth(150)
-        
-        layout.addWidget(title)
-        layout.addStretch()
-        layout.addWidget(self.progress_bar)
-        
-        return header
-    
-    def create_general_section(self):
-        """Section des informations générales"""
-        group = QGroupBox("📌 Informations générales")
-        layout = QGridLayout(group)
-        layout.setSpacing(Spacing.MD)
-        layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
-        
-        # Numéro police
-        layout.addWidget(self.create_labeled_widget("Numéro police:", "police_input", "Auto-généré si vide"), 0, 0, 1, 2)
-        
-        # Souscripteur
-        layout.addWidget(self.create_labeled_widget("Souscripteur *:", "owner_combo", ""), 1, 0, 1, 2)
-        self.owner_combo.setEditable(True)
-        self.load_contacts()
-        
-        # Compagnie
-        layout.addWidget(self.create_labeled_widget("Compagnie *:", "company_combo", ""), 2, 0, 1, 2)
-        self.load_companies()
-        
-        # Véhicule
-        layout.addWidget(self.create_labeled_widget("Véhicule *:", "vehicle_combo", ""), 3, 0, 1, 2)
-        self.vehicle_combo.setEditable(True)
-        self.load_vehicles()
-        
-        # Type et Statut
-        layout.addWidget(self.create_labeled_widget("Type contrat:", "type_combo", ""), 4, 0)
-        self.type_combo.addItems(["VEHICULE", "FLOTTE"])
-        
-        layout.addWidget(self.create_labeled_widget("Statut:", "status_combo", ""), 4, 1)
-        self.status_combo.addItems(["PROFORMAT", "ACTIF", "RESILIE", "EXPIRE", "ANNULE"])
-        
-        return group
-    
-    def create_dates_section(self):
-        """Section des dates"""
-        group = QGroupBox("📅 Période d'assurance")
-        layout = QGridLayout(group)
-        layout.setSpacing(Spacing.MD)
-        layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
-        
-        layout.addWidget(self.create_labeled_widget("Date début *:", "start_date", ""), 0, 0)
-        self.start_date.setCalendarPopup(True)
-        self.start_date.setDate(QDate.currentDate())
-        self.start_date.dateChanged.connect(self.on_date_changed)
-        
-        layout.addWidget(self.create_labeled_widget("Date fin *:", "end_date", ""), 0, 1)
-        self.end_date.setCalendarPopup(True)
-        self.end_date.setDate(QDate.currentDate().addDays(365))
-        self.end_date.dateChanged.connect(self.on_date_changed)
-        
-        layout.addWidget(self.create_labeled_widget("Date proformat:", "proformat_date", ""), 1, 0)
-        self.proformat_date.setCalendarPopup(True)
-        self.proformat_date.setDate(QDate.currentDate())
-        
-        self.duration_label = QLabel("Durée: 365 jours")
-        self.duration_label.setStyleSheet(f"font-weight: {Fonts.BOLD}; color: {Colors.PRIMARY};")
-        layout.addWidget(self.duration_label, 1, 1)
-        
-        return group
-    
-    def create_finance_section(self):
-        """Section financière améliorée"""
-        group = QGroupBox("💰 Informations financières")
-        layout = QGridLayout(group)
-        layout.setSpacing(Spacing.MD)
-        layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
-        
-        # Colonne 1: Montants
-        layout.addWidget(self.create_labeled_widget("Prime pure (XAF):", "prime_pure", ""), 0, 0)
-        self.prime_pure.setRange(0, 100000000)
-        self.prime_pure.setPrefix("XAF ")
-        self.prime_pure.valueChanged.connect(self.update_total)
-        
-        layout.addWidget(self.create_labeled_widget("Accessoires (XAF):", "accessoires", ""), 1, 0)
-        self.accessoires.setRange(0, 10000000)
-        self.accessoires.setPrefix("XAF ")
-        self.accessoires.valueChanged.connect(self.update_total)
-        
-        layout.addWidget(self.create_labeled_widget("Taxes (XAF):", "taxes", ""), 2, 0)
-        self.taxes.setRange(0, 10000000)
-        self.taxes.setPrefix("XAF ")
-        self.taxes.valueChanged.connect(self.update_total)
-        
-        # Colonne 2: Réductions
-        layout.addWidget(self.create_labeled_widget("Réduction flotte (%):", "discount", ""), 0, 1)
-        self.discount.setRange(0, 50)
-        self.discount.setSuffix(" %")
-        self.discount.valueChanged.connect(self.update_total)
-        
-        layout.addWidget(self.create_labeled_widget("Commission (%):", "commission", ""), 1, 1)
-        self.commission = QDoubleSpinBox()
-        self.commission.setRange(0, 100)
-        self.commission.setSuffix(" %")
-        self.commission.valueChanged.connect(self.update_total)
-        
-        # Total
-        self.total_frame = QFrame()
-        self.total_frame.setStyleSheet(f"""
-            QFrame {{
-                background: {Colors.PRIMARY_LIGHT};
+                background: {color_bg};
                 border-radius: 10px;
-                padding: 8px;
+                border: none;
             }}
         """)
-        total_layout = QHBoxLayout(self.total_frame)
-        total_label = QLabel("Total TTC:")
-        total_label.setStyleSheet(f"font-weight: {Fonts.BOLD};")
-        self.total_label = QLabel("XAF 0")
-        self.total_label.setStyleSheet(f"""
-            font-weight: {Fonts.BOLD};
-            color: {Colors.PRIMARY};
-            font-size: 16px;
-        """)
-        total_layout.addWidget(total_label)
-        total_layout.addStretch()
-        total_layout.addWidget(self.total_label)
-        layout.addWidget(self.total_frame, 2, 0, 1, 2)
+        icon_layout = QVBoxLayout(icon_container)
+        icon_layout.setContentsMargins(0, 0, 0, 0)
+        icon_layout.setAlignment(Qt.AlignCenter)
         
-        return group
-    
-    def create_garanties_section(self):
-        """Section des garanties incluses"""
-        group = QGroupBox("🛡️ Garanties incluses")
-        layout = QGridLayout(group)
-        layout.setSpacing(Spacing.SM)
-        layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
+        icon_label = QLabel()
+        try:
+            icon = qta.icon(icon_name, color=color_fg)
+            icon_label.setPixmap(icon.pixmap(QSize(22, 22)))
+        except Exception as e:
+            print(f"⚠️ Icône '{icon_name}' introuvable : {e}")
+            icon_label.setText("●")
+            icon_label.setStyleSheet(f"color: {color_fg}; font-size: 18px;")
         
-        garanties = [
-            ("RC", "Responsabilité Civile", True),
-            ("DR", "Défense Recours", True),
-            ("VOL", "Vol", False),
-            ("VB", "Vol à main armée", False),
-            ("INC", "Incendie", False),
-            ("BG", "Bris de glace", False),
-            ("AR", "Assistance", False),
-            ("DTA", "Dommages Tous Accidents", False),
-            ("IPT", "Individuelle Personnes Transportées", False),
-        ]
+        icon_label.setAlignment(Qt.AlignCenter)
+        icon_label.setStyleSheet(icon_label.styleSheet() + "background: transparent; border: none;")
+        icon_layout.addWidget(icon_label)
         
-        self.garantie_checks = {}
-        for i, (code, label, default) in enumerate(garanties):
-            row = i // 3
-            col = i % 3
-            cb = QCheckBox(f"{code} - {label}")
-            cb.setChecked(default)
-            layout.addWidget(cb, row, col)
-            self.garantie_checks[code] = cb
+        layout.addWidget(icon_container)
         
-        return group
-    
-    def create_notes_section(self):
-        """Section des notes"""
-        group = QGroupBox("📝 Notes")
-        layout = QVBoxLayout(group)
-        layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
+        # Textes
+        text_layout = QVBoxLayout()
+        text_layout.setSpacing(2)
         
-        self.notes_input = QTextEdit()
-        self.notes_input.setMaximumHeight(100)
-        self.notes_input.setPlaceholderText("Informations complémentaires...")
-        layout.addWidget(self.notes_input)
-        
-        return group
-    
-    def create_labeled_widget(self, label_text, attr_name, placeholder):
-        """Crée un widget avec label"""
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setSpacing(Spacing.XS)
-        layout.setContentsMargins(0, 0, 0, 0)
-        
-        label = QLabel(label_text)
-        label.setStyleSheet("font-weight: 500; color: #475569;")
-        layout.addWidget(label)
-        
-        # Créer le widget selon le type
-        if attr_name in ["police_input"]:
-            widget_obj = QLineEdit()
-            widget_obj.setPlaceholderText(placeholder)
-        elif attr_name in ["owner_combo", "company_combo", "vehicle_combo", "type_combo", "status_combo"]:
-            widget_obj = QComboBox()
-            if attr_name in ["owner_combo", "vehicle_combo"]:
-                widget_obj.setEditable(True)
-        elif attr_name in ["start_date", "end_date", "proformat_date"]:
-            widget_obj = QDateEdit()
-            widget_obj.setCalendarPopup(True)
-        elif attr_name in ["prime_pure", "accessoires", "taxes", "discount", "commission"]:
-            widget_obj = QDoubleSpinBox()
-            widget_obj.setRange(0, 100000000)
-        else:
-            widget_obj = QLineEdit()
-        
-        setattr(self, attr_name, widget_obj)
-        layout.addWidget(widget_obj)
-        
-        return widget
-    
-    def create_buttons(self):
-        """Crée les boutons d'action"""
-        buttons = QDialogButtonBox()
-        buttons.setStyleSheet(f"""
-            QPushButton {{
-                padding: 10px 24px;
-                border-radius: 8px;
-                font-weight: {Fonts.SEMIBOLD};
-            }}
-            QPushButton[standard="Save"] {{
-                background: {Colors.PRIMARY};
-                color: {Colors.WHITE};
-            }}
-            QPushButton[standard="Save"]:hover {{
-                background: {Colors.PRIMARY_DARK};
-            }}
+        title_lbl = QLabel(title)
+        title_lbl.setStyleSheet("""
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 500;
+            background: transparent;
+            border: none;
         """)
         
-        btn_save = buttons.addButton("💾 Enregistrer", QDialogButtonBox.AcceptRole)
-        btn_cancel = buttons.addButton("Annuler", QDialogButtonBox.RejectRole)
+        value_lbl = QLabel(str(value))
+        value_lbl.setStyleSheet(f"""
+            color: {color_fg};
+            font-size: 22px;
+            font-weight: 800;
+            background: transparent;
+            border: none;
+        """)
+        value_lbl.setObjectName("stat_value")
         
-        btn_save.clicked.connect(self.accept)
-        btn_cancel.clicked.connect(self.reject)
+        text_layout.addWidget(title_lbl)
+        text_layout.addWidget(value_lbl)
         
-        return buttons
+        layout.addLayout(text_layout, 1)
+
+
+class StatusBadge(QLabel):
+    """Badge arrondi pour le statut de validation avec icône FontAwesome"""
     
-    def on_date_changed(self):
-        """Met à jour la durée calculée"""
-        debut = self.start_date.date()
-        fin = self.end_date.date()
-        if fin >= debut:
-            jours = debut.daysTo(fin)
-            self.duration_label.setText(f"Durée: {jours} jours ({jours//30} mois)")
-    
-    def update_total(self):
-        """Met à jour le total calculé"""
-        prime = self.prime_pure.value()
-        access = self.accessoires.value()
-        taxes = self.taxes.value()
-        discount = self.discount.value()
-        commission = self.commission.value()
-        
-        total = prime + access + taxes
-        if discount > 0:
-            total = total * (1 - discount / 100)
-        if commission > 0:
-            total = total * (1 + commission / 100)
-        
-        self.total_label.setText(f"XAF {total:,.0f}".replace(",", " "))
-    
-    def load_contacts(self):
-        """Charge la liste des contacts"""
-        try:
-            from addons.Automobiles.models.contact_models import Contact
-            if self.controller and hasattr(self.controller, 'session'):
-                contacts = self.controller.session.query(Contact).limit(100).all()
-                for contact in contacts:
-                    name = getattr(contact, 'nom', getattr(contact, 'name', f"Contact {contact.id}"))
-                    self.owner_combo.addItem(name, contact.id)
-        except Exception as e:
-            print(f"Erreur chargement contacts: {e}")
-    
-    def load_companies(self):
-        """Charge la liste des compagnies"""
-        try:
-            from addons.Automobiles.models.compagnies_models import Compagnie
-            if self.controller and hasattr(self.controller, 'session'):
-                companies = self.controller.session.query(Compagnie).filter(Compagnie.is_active == True).limit(50).all()
-                for company in companies:
-                    name = getattr(company, 'nom', f"Compagnie {company.id}")
-                    self.company_combo.addItem(name, company.id)
-        except Exception as e:
-            print(f"Erreur chargement compagnies: {e}")
-    
-    def load_vehicles(self):
-        """Charge la liste des véhicules"""
-        try:
-            from addons.Automobiles.models.automobile_models import Vehicle
-            if self.controller and hasattr(self.controller, 'session'):
-                vehicles = self.controller.session.query(Vehicle).filter(Vehicle.is_active == True).limit(100).all()
-                for vehicle in vehicles:
-                    plate = getattr(vehicle, 'immatriculation', f"Véhicule {vehicle.id}")
-                    self.vehicle_combo.addItem(plate, vehicle.id)
-        except Exception as e:
-            print(f"Erreur chargement véhicules: {e}")
-    
-    def load_contract(self):
-        """Charge les données du contrat"""
-        try:
-            if self.controller and hasattr(self.controller, 'get_contract'):
-                contract = self.controller.get_contract(self.contract_id)
-                if contract:
-                    self.police_input.setText(getattr(contract, 'numero_police', ''))
-                    self.start_date.setDate(getattr(contract, 'date_debut', QDate.currentDate()))
-                    self.end_date.setDate(getattr(contract, 'date_fin', QDate.currentDate().addDays(365)))
-                    self.prime_pure.setValue(getattr(contract, 'prime_pure', 0))
-                    self.accessoires.setValue(getattr(contract, 'accessoires', 0))
-                    self.taxes.setValue(getattr(contract, 'taxes_totales', 0))
-                    self.discount.setValue(getattr(contract, 'fleet_discount', 0))
-                    self.update_total()
-        except Exception as e:
-            print(f"Erreur chargement contrat: {e}")
-    
-    def get_contract_data(self) -> Dict[str, Any]:
-        """Récupère les données du formulaire"""
-        return {
-            'numero_police': self.police_input.text() or None,
-            'owner_id': self.owner_combo.currentData(),
-            'company_id': self.company_combo.currentData(),
-            'vehicle_id': self.vehicle_combo.currentData(),
-            'type_contrat': self.type_combo.currentText(),
-            'statut': self.status_combo.currentText(),
-            'date_debut': self.start_date.date().toPython(),
-            'date_fin': self.end_date.date().toPython(),
-            'date_proformat': self.proformat_date.date().toPython(),
-            'prime_pure': self.prime_pure.value(),
-            'accessoires': self.accessoires.value(),
-            'taxes_totales': self.taxes.value(),
-            'fleet_discount': self.discount.value(),
-            'commission': self.commission.value(),
-            'notes': self.notes_input.toPlainText()
+    def __init__(self, statut: str, parent=None):
+        super().__init__(parent)
+        config = {
+            'BROUILLON':             ("#e2e8f0", "#475569", "Brouillon",      "fa5s.pencil-alt"),
+            'AVIS_CLIENT_EN_ATTENTE':("#fef3c7", "#92400e", "Avis en attente","fa5s.hourglass-half"),
+            'CLIENT_ACCEPTE':         ("#d1fae5", "#065f46", "Acceptée",        "fa5s.check"),
+            'CLIENT_REFUSE':          ("#fee2e2", "#991b1b", "Refusée",         "fa5s.times"),
+            'ACCEPTEE': ("#d1fae5", "#065f46", "Acceptée", "fa5s.check"),
+            'REFUSEE':  ("#fee2e2", "#991b1b", "Refusée",  "fa5s.times"),   
+            'VALIDEE':               ("#dbeafe", "#1e40af", "Validée",        "fa5s.check-double"),
+            'ANNULEE':               ("#f1f5f9", "#64748b", "Annulée",        "fa5s.ban"),
         }
+        bg, fg, label, icon = config.get(
+            statut, ("#e2e8f0", "#475569", statut, "fa5s.circle")
+        )
+        self.setText(f"  {label}  ")
+        self.setAlignment(Qt.AlignCenter)
+        self.setStyleSheet(f"""
+            QLabel {{
+                background: {bg};
+                color: {fg};
+                border-radius: 11px;
+                padding: 3px 8px;
+                font-size: 11px;
+                font-weight: 600;
+                border: none;
+            }}
+        """)
+        self.setFixedHeight(22)
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+
+
+class PaymentBadge(QLabel):
+    """Badge pour le statut de paiement"""
+    def __init__(self, statut: str, parent=None):
+        super().__init__(parent)
+        config = {
+            'PAYE':     ("#d1fae5", "#065f46", "Payé",       "fa5s.check"),
+            'PARTIEL':  ("#fef3c7", "#92400e", "Partiel",    "fa5s.hourglass-half"),
+            'NON_PAYE': ("#fee2e2", "#991b1b", "En attente", "fa5s.clock"),
+        }
+        bg, fg, label, icon = config.get(statut, ("#e2e8f0", "#475569", statut, "fa5s.circle"))
+        self.setText(f"  {label}  ")
+        self.setAlignment(Qt.AlignCenter)
+        self.setStyleSheet(f"""
+            QLabel {{
+                background: {bg}; color: {fg};
+                border-radius: 11px; padding: 3px 8px;
+                font-size: 11px; font-weight: 600; border: none;
+            }}
+        """)
+        self.setFixedHeight(22)
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
 
 
 class ContractView(QWidget):
-    """Vue principale de gestion des contrats - Version complète avec ScrollArea"""
-    
-    contract_selected = Signal(dict)
-    
+    """Vue de gestion des contrats — Design moderne aligné sur EvaluationsPage"""
+
     def __init__(self, controller, user=None):
         super().__init__()
         self.controller = controller
         self.user = user
-        self.contracts_summary = []
+        self.contracts = []
         self.filtered_contracts = []
-        self.selected_contract = None
-        
-        # Récupérer le contrôleur des contrats
-        if hasattr(controller, 'contracts'):
-            self.contract_ctrl = controller.contracts
-        elif hasattr(controller, 'contract_controller'):
-            self.contract_ctrl = controller.contract_controller
-        else:
-            self.contract_ctrl = None
-        
+
+        # Récupération du contrôleur contrats
+        self.contract_ctrl = (
+            getattr(controller, 'contracts', None)
+            or getattr(controller, 'contract_controller', None)
+        )
+
+                # Récupération du contrôleur avenants
+        self.avenant_ctrl = (
+            getattr(controller, 'avenants', None)
+            or getattr(controller, 'avenant_controller', None)
+        )
+
+        # ✅ Fallback : instancier si absent
+        if self.avenant_ctrl is None:
+            try:
+                from addons.Automobiles.controllers.avenant_controller import (
+                    AvenantController,
+                )
+                # Récupérer la session DB depuis le contrôleur principal
+                db_session = getattr(controller, 'db', None) or getattr(
+                    controller, 'session', None
+                )
+                user_id = getattr(self.user, 'id', 1)
+                if db_session is not None:
+                    self.avenant_ctrl = AvenantController(db_session, user_id)
+                    print("✅ AvenantController instancié dans ContractView")
+                else:
+                    print("⚠️ Impossible d'instancier AvenantController : session DB introuvable")
+            except Exception as e:
+                print(f"⚠️ Erreur instanciation AvenantController : {e}")
+
+        # Pagination
+        self._current_page = 1
+        self._per_page = 15
+        self._total = 0
+        self.avenants = []
+        self.filtered_avenants = []
+
+        # Récupération du contrôleur avenants
+        self._av_current_page = 1
+        self._av_per_page = 15
+        self._av_total = 0
+
+        # Récupération du contrôleur avenants
+        self.avenant_ctrl = getattr(controller, 'avenants', None)
+
         self.setup_ui()
         self.load_data()
-        
-        # Timer pour rafraîchissement auto
+
         self.refresh_timer = QTimer()
         self.refresh_timer.timeout.connect(self.load_data)
         self.refresh_timer.start(60000)
-    
-    # def setup_ui(self):
-    #     """Configure l'interface avec ScrollArea"""
-    #     layout = QVBoxLayout(self)
-    #     layout.setContentsMargins(0, 0, 0, 0)
-    #     layout.setSpacing(0)
-        
-    #     # ScrollArea principale
-    #     scroll = QScrollArea()
-    #     scroll.setWidgetResizable(True)
-    #     scroll.setFrameShape(QScrollArea.NoFrame)
-    #     scroll.setStyleSheet("""
-    #         QScrollArea {
-    #             background: transparent;
-    #             border: none;
-    #         }
-    #         QScrollBar:vertical {
-    #             background: #f1f5f9;
-    #             width: 8px;
-    #             border-radius: 4px;
-    #         }
-    #         QScrollBar::handle:vertical {
-    #             background: #cbd5e1;
-    #             border-radius: 4px;
-    #             min-height: 20px;
-    #         }
-    #         QScrollBar::handle:vertical:hover {
-    #             background: #3b82f6;
-    #         }
-    #     """)
-        
-    #     content = QWidget()
-    #     content_layout = QVBoxLayout(content)
-    #     content_layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
-    #     content_layout.setSpacing(Spacing.LG)
-        
-    #     # En-tête avec stats
-    #     self.setup_stats_header()
-    #     content_layout.addWidget(self.stats_card)
-        
-    #     # Barre d'outils
-    #     self.setup_toolbar()
-    #     content_layout.addWidget(self.toolbar)
-        
-    #     # Splitter pour tableau et détails
-    #     splitter = QSplitter(Qt.Vertical)
-    #     splitter.setHandleWidth(4)
-    #     splitter.setStyleSheet("""
-    #         QSplitterHandle {
-    #             background: #e2e8f0;
-    #             border-radius: 2px;
-    #             height: 4px;
-    #         }
-    #     """)
-        
-    #     # Tableau des contrats
-    #     self.setup_table()
-    #     splitter.addWidget(self.table_card)
-        
-    #     # Détails du contrat sélectionné
-    #     self.setup_details_panel()
-    #     splitter.addWidget(self.details_panel)
-    #     splitter.setSizes([450, 250])
-        
-    #     content_layout.addWidget(splitter, 1)
-        
-    #     # Onglets supplémentaires
-    #     self.setup_tabs()
-    #     content_layout.addWidget(self.tabs_widget)
-        
-    #     # Barre de statut
-    #     self.setup_status_bar()
-    #     content_layout.addWidget(self.status_bar)
-        
-    #     scroll.setWidget(content)
-    #     layout.addWidget(scroll)
 
-    # addons/Automobiles/views/contract_view.py
+    # ═══════════════════════════════════════════════════════════
+    # CONSTRUCTION UI
+    # ═══════════════════════════════════════════════════════════
 
     def setup_ui(self):
-        """Configure l'interface avec ScrollArea"""
+        self.setStyleSheet("background: #f1f5f9;")
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(16)
+
+        layout.addWidget(self._build_header())
+        layout.addWidget(self._build_stats_row())
+        layout.addWidget(self._build_tabs_card(), 1)
+        layout.addWidget(self._build_secondary_actions())
+
+    def _build_header(self):
+        """En-tête : icône + titre + filtre + refresh + bouton Nouveau"""
+        frame = QFrame()
+        frame.setStyleSheet("background: transparent; border: none;")
+        layout = QHBoxLayout(frame)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        
-        # ScrollArea principale
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        scroll.setStyleSheet("""
-            QScrollArea {
-                background: transparent;
-                border: none;
-            }
-            QScrollBar:vertical {
-                background: #f1f5f9;
-                width: 8px;
-                border-radius: 4px;
-            }
-            QScrollBar::handle:vertical {
-                background: #cbd5e1;
-                border-radius: 4px;
-                min-height: 20px;
-            }
-            QScrollBar::handle:vertical:hover {
-                background: #3b82f6;
-            }
-        """)
-        
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
-        content_layout.setSpacing(Spacing.LG)
-        
-        # En-tête avec stats
-        self.setup_stats_header()
-        content_layout.addWidget(self.stats_card)
-        
-        # Barre d'outils
-        self.setup_toolbar()
-        content_layout.addWidget(self.toolbar)
-        
-        # ✅ AJOUTER UN ESPACEMENT SUPPLÉMENTAIRE
-        content_layout.addSpacing(Spacing.MD)
-        
-        # Splitter pour tableau et détails
-        splitter = QSplitter(Qt.Vertical)
-        splitter.setHandleWidth(4)
-        splitter.setStyleSheet("""
-            QSplitterHandle {
-                background: #e2e8f0;
-                border-radius: 2px;
-                height: 4px;
-            }
-        """)
-        
-        # Tableau des contrats - AVEC PLUS D'ESPACE
-        self.setup_table()
-        splitter.addWidget(self.table_card)
-        
-        # Détails du contrat sélectionné
-        self.setup_details_panel()
-        splitter.addWidget(self.details_panel)
-        splitter.setSizes([550, 200])  # ✅ Augmenté la taille du tableau
-        
-        content_layout.addWidget(splitter, 1)
-        
-        # Onglets supplémentaires
-        self.setup_tabs()
-        content_layout.addWidget(self.tabs_widget)
-        
-        # Barre de statut
-        self.setup_status_bar()
-        content_layout.addWidget(self.status_bar)
-        
-        scroll.setWidget(content)
-        layout.addWidget(scroll)
+        layout.setSpacing(12)
 
-    def setup_table(self):
-        """Configure le tableau des contrats avec plus d'espace"""
-        self.table_card = ModernCard(title="📋 Liste des contrats", icon="📄")
-        self.table_card.setMinimumHeight(400)  # ✅ Hauteur minimale augmentée
-        
-        # Barre d'information sur la sélection
-        selection_info = QHBoxLayout()
-        selection_info.setContentsMargins(Spacing.MD, Spacing.MD, Spacing.MD, Spacing.MD)  # ✅ Marges
-        self.selection_label = QLabel("0 contrat(s) sélectionné(s)")
-        self.selection_label.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; font-size: 12px;")
-        self.select_all_cb = QCheckBox("Tout sélectionner")
-        self.select_all_cb.stateChanged.connect(self.on_select_all)
-        
-        selection_info.addWidget(self.selection_label)
-        selection_info.addStretch()
-        selection_info.addWidget(self.select_all_cb)
-        
-        self.table_card.add_layout(selection_info)
-        
-        # Tableau
-        self.table = QTableWidget()
-        self.table.setColumnCount(10)
-        self.table.setHorizontalHeaderLabels([
-            "Police", "Souscripteur", "Véhicule", "Début", "Fin",
-            "Prime TTC", "Statut", "Paiement", "Échéance", "Actions"
-        ])
-        
-        # ✅ Configuration des colonnes avec plus d'espace
-        header = self.table.horizontalHeader()
-        header.setStretchLastSection(False)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)  # ✅ Le souscripteur prend l'espace
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(8, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(9, QHeaderView.ResizeMode.Fixed)
-        
-        # ✅ Largeurs des colonnes ajustées
-        self.table.setColumnWidth(0, 130)   # Police
-        self.table.setColumnWidth(2, 120)   # Véhicule
-        self.table.setColumnWidth(3, 100)   # Début
-        self.table.setColumnWidth(4, 100)   # Fin
-        self.table.setColumnWidth(5, 120)   # Prime TTC
-        self.table.setColumnWidth(6, 100)   # Statut
-        self.table.setColumnWidth(7, 110)   # Paiement
-        self.table.setColumnWidth(8, 100)   # Échéance
-        self.table.setColumnWidth(9, 120)   # Actions
-        
-        # ✅ Hauteur des lignes augmentée
-        self.table.verticalHeader().setDefaultSectionSize(45)
-        self.table.verticalHeader().setMinimumSectionSize(40)
-        
-        # ✅ Padding pour les cellules
-        self.table.setStyleSheet("""
-            QTableWidget {
-                background: white;
-                border: none;
-                border-radius: 12px;
-                gridline-color: #f1f5f9;
-                padding: 4px;
-            }
-            QTableWidget::item {
-                padding: 10px 8px;
-                border: none;
-            }
-            QTableWidget::item:selected {
-                background-color: #eef2ff;
-            }
-            QHeaderView::section {
-                background-color: #f8fafc;
-                border: none;
-                border-bottom: 2px solid #e2e8f0;
-                padding: 12px 8px;
-                font-weight: 600;
-                color: #475569;
-                font-size: 12px;
-            }
-            QScrollBar:vertical {
-                background: #f1f5f9;
-                width: 8px;
-                border-radius: 4px;
-            }
-            QScrollBar::handle:vertical {
-                background: #cbd5e1;
-                border-radius: 4px;
-                min-height: 20px;
-            }
-            QScrollBar::handle:vertical:hover {
-                background: #3b82f6;
-            }
+        # Icône titre (fa5s.file-contract en bleu)
+        icon_container = QFrame()
+        icon_container.setFixedSize(48, 48)
+        icon_container.setStyleSheet("""
+            QFrame { background: #eff6ff; border-radius: 12px; border: 1px solid #dbeafe; }
         """)
-        
-        self.table.setAlternatingRowColors(True)
-        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setSortingEnabled(True)
-        self.table.doubleClicked.connect(self.on_contract_double_clicked)
-        self.table.clicked.connect(self.on_contract_selected)
-        
-        self.table_card.add_widget(self.table)
+        icon_layout = QVBoxLayout(icon_container)
+        icon_layout.setContentsMargins(0, 0, 0, 0)
+        icon_layout.setAlignment(Qt.AlignCenter)
+        icon_lbl = QLabel()
+        icon_lbl.setPixmap(qta.icon('fa5s.file-contract', color='#2563eb').pixmap(QSize(24, 24)))
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        icon_layout.addWidget(icon_lbl)
+        layout.addWidget(icon_container)
 
-    def setup_stats_header(self):
-        """Configure l'en-tête avec statistiques animées"""
-        self.stats_card = ModernCard(title="📊 Aperçu des contrats", icon="📊")
-        
-        stats_layout = QHBoxLayout()
-        stats_layout.setSpacing(Spacing.XL)
-        
-        stats_items = [
-            ("total", "📄", "Total contrats", "0"),
-            ("active", "✅", "Actifs", "0"),
-            ("expiring", "⏰", "Échéance < 30j", "0"),
-            ("expired", "❌", "Expirés", "0"),
-            ("revenue", "💰", "CA mensuel", "0 XAF")
-        ]
-        
-        self.stats_labels = {}
-        for key, icon, title, default in stats_items:
-            stat_widget = QFrame()
-            stat_widget.setStyleSheet(f"""
-                QFrame {{
-                    background: {Colors.WHITE};
-                    border-radius: 12px;
-                    padding: 12px;
-                }}
-            """)
-            
-            stat_layout = QHBoxLayout(stat_widget)
-            stat_layout.setSpacing(Spacing.MD)
-            
-            icon_label = QLabel(icon)
-            icon_label.setStyleSheet("font-size: 24px;")
-            
-            value_widget = QWidget()
-            value_layout = QVBoxLayout(value_widget)
-            value_layout.setSpacing(Spacing.XS)
-            
-            value_label = QLabel(default)
-            value_label.setStyleSheet(f"""
-                font-size: {Fonts.H3}px;
-                font-weight: {Fonts.BOLD};
-                color: {Colors.PRIMARY};
-            """)
-            
-            title_label = QLabel(title)
-            title_label.setStyleSheet(f"""
-                font-size: {Fonts.SMALL}px;
-                color: {Colors.TEXT_SECONDARY};
-            """)
-            
-            value_layout.addWidget(value_label)
-            value_layout.addWidget(title_label)
-            
-            stat_layout.addWidget(icon_label)
-            stat_layout.addWidget(value_widget)
-            stat_layout.addStretch()
-            
-            stats_layout.addWidget(stat_widget)
-            self.stats_labels[key] = value_label
-        
-        self.stats_card.add_layout(stats_layout)
-    
-    def setup_toolbar(self):
-        """Configure la barre d'outils"""
-        self.toolbar = QFrame()
-        self.toolbar.setStyleSheet(f"""
-            QFrame {{
-                background: {Colors.WHITE};
-                border-radius: 12px;
-                padding: 8px;
-            }}
-        """)
-        
-        toolbar_layout = QHBoxLayout(self.toolbar)
-        toolbar_layout.setContentsMargins(Spacing.MD, Spacing.SM, Spacing.MD, Spacing.SM)
-        toolbar_layout.setSpacing(Spacing.MD)
-        
-        # Boutons d'action
-        self.new_btn = QPushButton("➕ Nouveau contrat")
-        self.new_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 {Colors.PRIMARY}, stop:1 {Colors.PRIMARY_DARK});
-                color: {Colors.WHITE};
-                border-radius: 10px;
-                padding: 10px 20px;
-                font-weight: {Fonts.SEMIBOLD};
-            }}
-        """)
-        self.new_btn.clicked.connect(self.on_new_contract)
-        
-        self.quick_actions = QComboBox()
-        self.quick_actions.addItems([
-            "Actions rapides",
-            "📋 Dupliquer le contrat",
-            "📤 Exporter en CSV",
-            "📊 Générer un rapport",
-            "📧 Envoyer par email"
-        ])
-        self.quick_actions.setFixedWidth(180)
-        self.quick_actions.currentIndexChanged.connect(self.on_quick_action)
-        
-        toolbar_layout.addWidget(self.new_btn)
-        toolbar_layout.addWidget(self.quick_actions)
-        toolbar_layout.addStretch()
-        
-        # Recherche
-        search_widget = QWidget()
-        search_layout = QHBoxLayout(search_widget)
-        search_layout.setContentsMargins(0, 0, 0, 0)
-        search_layout.setSpacing(Spacing.XS)
-        
-        self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("🔍 Rechercher par police, souscripteur...")
-        self.search_input.setFixedWidth(250)
-        self.search_input.textChanged.connect(self.on_search)
-        self.search_input.setStyleSheet("""
-            QLineEdit {
-                border: 2px solid #e2e8f0;
-                border-radius: 10px;
-                padding: 8px 16px;
-                font-size: 13px;
-            }
-            QLineEdit:focus {
-                border-color: #3b82f6;
-            }
-        """)
-        
+        # Titre + sous-titre
+        title_block = QVBoxLayout()
+        title_block.setSpacing(2)
+        title = QLabel("Gestion des Contrats")
+        title.setStyleSheet("font-size: 24px; font-weight: 800; color: #0f172a; background: transparent;")
+        title_block.addWidget(title)
+        subtitle = QLabel("Suivi des contrats automobiles et échéances")
+        subtitle.setStyleSheet("color: #64748b; font-size: 12px; background: transparent;")
+        title_block.addWidget(subtitle)
+        layout.addLayout(title_block)
+        layout.addStretch()
+
+        # Filtre statut
+        status_lbl = QLabel("Statut :")
+        status_lbl.setStyleSheet("color: #64748b; font-size: 12px; background: transparent;")
+        layout.addWidget(status_lbl)
+
         self.status_filter = QComboBox()
         self.status_filter.addItems(["Tous", "ACTIF", "PROFORMAT", "EXPIRE", "RESILIE", "ANNULE"])
-        self.status_filter.setFixedWidth(140)
-        self.status_filter.currentTextChanged.connect(self.on_filter_change)
-        
-        self.refresh_btn = QPushButton("🔄")
-        self.refresh_btn.setFixedSize(36, 36)
-        self.refresh_btn.setToolTip("Rafraîchir")
-        self.refresh_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {Colors.GRAY_100};
-                border-radius: 8px;
-                padding: 0px;
-            }}
-            QPushButton:hover {{
-                background: {Colors.GRAY_200};
-            }}
+        self.status_filter.setMinimumWidth(140)
+        self.status_filter.setStyleSheet("""
+            QComboBox {
+                background: white; border: 1px solid #e2e8f0; border-radius: 8px;
+                padding: 6px 10px; font-size: 12px; color: #1e293b;
+            }
+            QComboBox:hover { border-color: #3b82f6; }
+            QComboBox::drop-down { border: none; width: 20px; }
+            QComboBox::down-arrow {
+                image: none; border-left: 4px solid transparent;
+                border-right: 4px solid transparent; border-top: 5px solid #64748b;
+                margin-right: 6px;
+            }
         """)
-        self.refresh_btn.clicked.connect(self.load_data)
-        
-        search_layout.addWidget(self.search_input)
-        search_layout.addWidget(self.status_filter)
-        search_layout.addWidget(self.refresh_btn)
-        
-        toolbar_layout.addWidget(search_widget)
-    
-    # def setup_table(self):
-    #     """Configure le tableau des contrats"""
-    #     self.table_card = ModernCard(title="📋 Liste des contrats", icon="📄")
-        
-    #     # Barre d'information sur la sélection
-    #     selection_info = QHBoxLayout()
-    #     self.selection_label = QLabel("0 contrat(s) sélectionné(s)")
-    #     self.selection_label.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; font-size: 12px;")
-    #     self.select_all_cb = QCheckBox("Tout sélectionner")
-    #     self.select_all_cb.stateChanged.connect(self.on_select_all)
-        
-    #     selection_info.addWidget(self.selection_label)
-    #     selection_info.addStretch()
-    #     selection_info.addWidget(self.select_all_cb)
-        
-    #     self.table_card.add_layout(selection_info)
-        
-    #     # Tableau
-    #     self.table = QTableWidget()
-    #     self.table.setColumnCount(10)
-    #     self.table.setHorizontalHeaderLabels([
-    #         "Police", "Souscripteur", "Véhicule", "Début", "Fin",
-    #         "Prime TTC", "Statut", "Paiement", "Échéance", "Actions"
-    #     ])
-        
-    #     # Configuration des colonnes
-    #     header = self.table.horizontalHeader()
-    #     header.setStretchLastSection(True)
-    #     header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-    #     header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(8, QHeaderView.ResizeMode.ResizeToContents)
-    #     header.setSectionResizeMode(9, QHeaderView.ResizeMode.Fixed)
-    #     self.table.setColumnWidth(9, 120)
-        
-    #     self.table.setAlternatingRowColors(True)
-    #     self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-    #     self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-    #     self.table.setSortingEnabled(True)
-    #     self.table.doubleClicked.connect(self.on_contract_double_clicked)
-    #     self.table.clicked.connect(self.on_contract_selected)
-        
-    #     self.table_card.add_widget(self.table)
-    
-    def setup_details_panel(self):
-        """Configure le panneau de détails du contrat"""
-        self.details_panel = QFrame()
-        self.details_panel.setStyleSheet(f"""
-            QFrame {{
-                background: {Colors.WHITE};
-                border-radius: 12px;
-                border: 1px solid {Colors.BORDER};
-            }}
+        self.status_filter.currentTextChanged.connect(self._on_filter_change)
+        layout.addWidget(self.status_filter)
+
+        # Refresh
+        self.btn_refresh = QPushButton()
+        self.btn_refresh.setFixedSize(34, 34)
+        self.btn_refresh.setCursor(Qt.PointingHandCursor)
+        self.btn_refresh.setToolTip("Actualiser")
+        self.btn_refresh.setIcon(qta.icon('fa5s.sync-alt', color='#64748b'))
+        self.btn_refresh.setIconSize(QSize(14, 14))
+        self.btn_refresh.setStyleSheet("""
+            QPushButton { background: white; border: 1px solid #e2e8f0; border-radius: 8px; }
+            QPushButton:hover { background: #f8fafc; border-color: #cbd5e1; }
         """)
-        self.details_panel.setVisible(False)
-        
-        layout = QVBoxLayout(self.details_panel)
-        layout.setContentsMargins(Spacing.LG, Spacing.LG, Spacing.LG, Spacing.LG)
-        layout.setSpacing(Spacing.MD)
-        
-        # En-tête des détails
-        header = QHBoxLayout()
-        title = QLabel("📄 Détails du contrat")
-        title.setStyleSheet(f"font-size: 16px; font-weight: {Fonts.BOLD};")
-        header.addWidget(title)
-        header.addStretch()
-        
-        # Boutons d'action rapide dans les détails
-        self.detail_action_btn = QPushButton("✏️ Modifier")
-        self.detail_action_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {Colors.PRIMARY};
-                color: {Colors.WHITE};
-                border-radius: 8px;
-                padding: 6px 16px;
-            }}
-        """)
-        self.detail_action_btn.clicked.connect(lambda: self.on_edit_contract(self.selected_contract))
-        
-        self.detail_close_btn = QPushButton("✕")
-        self.detail_close_btn.setFixedSize(30, 30)
-        self.detail_close_btn.setStyleSheet("""
+        self.btn_refresh.clicked.connect(self.load_data)
+        layout.addWidget(self.btn_refresh)
+
+        # Bouton Nouveau
+        self.btn_new = QPushButton("  Nouveau Contrat")
+        self.btn_new.setCursor(Qt.PointingHandCursor)
+        self.btn_new.setFixedHeight(38)
+        self.btn_new.setIcon(qta.icon('fa5s.plus-circle', color='white'))
+        self.btn_new.setIconSize(QSize(14, 14))
+        self.btn_new.setStyleSheet("""
             QPushButton {
-                border: none;
-                border-radius: 15px;
-                background: #e2e8f0;
+                background: #2563eb; color: white; border: none; border-radius: 8px;
+                padding: 8px 18px; font-size: 13px; font-weight: 700; text-align: left;
             }
-            QPushButton:hover {
-                background: #ef4444;
-                color: white;
-            }
+            QPushButton:hover { background: #1d4ed8; }
+            QPushButton:pressed { background: #1e40af; }
         """)
-        self.detail_close_btn.clicked.connect(lambda: self.details_panel.setVisible(False))
-        
-        header.addWidget(self.detail_action_btn)
-        header.addWidget(self.detail_close_btn)
-        layout.addLayout(header)
-        
-        # Grille des détails
-        self.details_grid = QGridLayout()
-        self.details_grid.setSpacing(Spacing.MD)
-        layout.addLayout(self.details_grid)
-        
-        # Liste des champs de détails
-        detail_fields = [
-            ("Police:", "police", ""),
-            ("Souscripteur:", "souscripteur", ""),
-            ("Véhicule:", "vehicule", ""),
-            ("Compagnie:", "compagnie", ""),
-            ("Type:", "type", ""),
-            ("Date début:", "date_debut", ""),
-            ("Date fin:", "date_fin", ""),
-            ("Prime TTC:", "prime", ""),
-            ("Statut paiement:", "statut_paiement", ""),
-            ("Jours restants:", "jours_restants", ""),
-            ("Notes:", "notes", "")
-        ]
-        
-        self.detail_labels = {}
-        for i, (label, key, default) in enumerate(detail_fields):
-            row = i // 2
-            col = (i % 2) * 2
-            
-            lbl = QLabel(label)
-            lbl.setStyleSheet("color: #64748b; font-weight: 500;")
-            self.details_grid.addWidget(lbl, row, col)
-            
-            val = QLabel(default)
-            val.setStyleSheet("font-weight: 500;")
-            self.details_grid.addWidget(val, row, col + 1)
-            self.detail_labels[key] = val
-    
-    def setup_tabs(self):
-        """Configure les onglets supplémentaires"""
-        self.tabs_widget = QTabWidget()
-        self.tabs_widget.setStyleSheet(f"""
-            QTabWidget::pane {{
-                background-color: {Colors.WHITE};
-                border: 1px solid {Colors.BORDER};
-                border-radius: 12px;
-            }}
-            QTabBar::tab {{
-                padding: 10px 20px;
-                margin-right: 4px;
-            }}
-        """)
-        
-        # Onglet Échéances
-        expiring_tab = self.create_expiring_tab()
-        self.tabs_widget.addTab(expiring_tab, "📅 Échéances")
-        
-        # Onglet Statistiques
-        stats_tab = self.create_stats_tab()
-        self.tabs_widget.addTab(stats_tab, "📊 Statistiques")
-        
-        # Onglet Paiements
-        payments_tab = self.create_payments_tab()
-        self.tabs_widget.addTab(payments_tab, "💳 Paiements")
-    
-    def create_expiring_tab(self):
-        """Crée l'onglet des échéances"""
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-        
-        # Info
-        info = QLabel("Contrats arrivant à échéance dans les 30 prochains jours")
-        info.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; font-size: 12px;")
-        layout.addWidget(info)
-        
-        self.expiring_table = QTableWidget()
-        self.expiring_table.setColumnCount(6)
-        self.expiring_table.setHorizontalHeaderLabels(["Police", "Souscripteur", "Date fin", "Jours restants", "Montant", "Action"])
-        self.expiring_table.setAlternatingRowColors(True)
-        self.expiring_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        
-        layout.addWidget(self.expiring_table)
-        
-        return tab
-    
-    def create_stats_tab(self):
-        """Crée l'onglet des statistiques"""
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-        
-        # Stats en cartes
-        stats_grid = QGridLayout()
-        stats_grid.setSpacing(Spacing.MD)
-        
-        stats_data = [
-            ("📊 Taux d'activation", "0%", "#3b82f6"),
-            ("📈 Taux de recouvrement", "0%", "#10b981"),
-            ("🔄 Taux de renouvellement", "0%", "#8b5cf6"),
-            ("📉 Taux de résiliation", "0%", "#ef4444")
-        ]
-        
-        self.stats_tab_labels = {}
-        for i, (label, default, color) in enumerate(stats_data):
-            card = QFrame()
-            card.setStyleSheet(f"""
-                QFrame {{
-                    background: {Colors.WHITE};
-                    border-radius: 12px;
-                    border: 1px solid {Colors.BORDER};
-                    padding: 16px;
-                }}
-            """)
-            card_layout = QVBoxLayout(card)
-            
-            value_lbl = QLabel(default)
-            value_lbl.setStyleSheet(f"""
-                font-size: 24px;
-                font-weight: {Fonts.BOLD};
-                color: {color};
-            """)
-            
-            label_lbl = QLabel(label)
-            label_lbl.setStyleSheet(f"""
-                font-size: 12px;
-                color: {Colors.TEXT_SECONDARY};
-            """)
-            
-            card_layout.addWidget(value_lbl)
-            card_layout.addWidget(label_lbl)
-            
-            stats_grid.addWidget(card, i // 2, i % 2)
-            self.stats_tab_labels[label] = value_lbl
-        
-        layout.addLayout(stats_grid)
-        layout.addStretch()
-        
-        return tab
-    
-    def create_payments_tab(self):
-        """Crée l'onglet des paiements"""
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-        
-        info = QLabel("Historique des paiements du contrat sélectionné")
-        info.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; font-size: 12px;")
-        layout.addWidget(info)
-        
-        self.payments_table = QTableWidget()
-        self.payments_table.setColumnCount(5)
-        self.payments_table.setHorizontalHeaderLabels(["Date", "Mode", "Montant", "Référence", "Statut"])
-        self.payments_table.setAlternatingRowColors(True)
-        
-        layout.addWidget(self.payments_table)
-        
-        return tab
-    
-    def setup_status_bar(self):
-        """Configure la barre de statut"""
-        self.status_bar = QFrame()
-        self.status_bar.setStyleSheet(f"""
-            QFrame {{
-                background: {Colors.WHITE};
-                border-radius: 10px;
-                padding: 8px;
-            }}
-        """)
-        
-        status_layout = QHBoxLayout(self.status_bar)
-        status_layout.setContentsMargins(Spacing.MD, Spacing.SM, Spacing.MD, Spacing.SM)
-        
-        self.status_icon = QLabel("✅")
-        self.status_label = QLabel("Prêt")
-        self.status_label.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
-        self.status_count = QLabel("0 contrats")
-        self.status_count.setStyleSheet(f"color: {Colors.TEXT_MUTED}; font-size: 12px;")
-        self.status_last_update = QLabel("Dernière mise à jour: -")
-        self.status_last_update.setStyleSheet(f"color: {Colors.TEXT_MUTED}; font-size: 11px;")
-        
-        status_layout.addWidget(self.status_icon)
-        status_layout.addWidget(self.status_label)
-        status_layout.addStretch()
-        status_layout.addWidget(self.status_count)
-        status_layout.addWidget(self.status_last_update)
-    
-    # ============================================================
-    # CHARGEMENT DES DONNÉES
-    # ============================================================
-    
+        self.btn_new.clicked.connect(self.on_renew_contract)
+        layout.addWidget(self.btn_new)
+
+        return frame
+
     def load_data(self):
-        """Charge les données des contrats depuis la base"""
+        """Charge les contrats depuis la base et rafraîchit l'UI"""
         if not self.contract_ctrl:
-            self.status_label.setText("Contrôleur non disponible")
+            print("⚠️ Contrôleur contrats indisponible")
             return
-        
+
         try:
-            # Récupérer tous les contrats
-            contracts = self.contract_ctrl.get_all_contracts(limit=200, with_relations=True)
-            
-            # Convertir en dictionnaires pour la vue
-            self.contracts_summary = []
-            for contract in contracts:
-                summary = self.contract_ctrl.get_contract_summary(contract.id)
+            raw = self.controller.contracts.get_all_contracts(
+                limit=100, with_relations=True
+            )
+            contracts = []
+            for c in raw:
+                summary = self.contract_ctrl.get_contract_summary(c.id)
                 if summary:
-                    self.contracts_summary.append(summary)
-            
-            self.filtered_contracts = self.contracts_summary.copy()
-            self.refresh_table()
-            self.update_stats()
-            self.update_expiring_table()
-            self.update_payments_table()
-            
-            self.status_count.setText(f"{len(self.contracts_summary)} contrats")
-            self.status_label.setText("✅ Données chargées")
-            self.status_last_update.setText(f"Dernière mise à jour: {datetime.now().strftime('%H:%M:%S')}")
-            
+                    contracts.append(summary)
+
+            self.contracts = contracts
+            self._update_stats(self.contracts)
+
+            self._current_page = 1
+            self._apply_filters()
+
         except Exception as e:
-            self.status_label.setText(f"❌ Erreur: {str(e)}")
-            print(f"Erreur chargement contrats: {e}")
+            print(f"❌ Erreur chargement contrats: {e}")
             import traceback
             traceback.print_exc()
-    
-    def refresh_table(self):
-        """Rafraîchit le tableau avec les données résumées"""
-        self.table.setRowCount(len(self.filtered_contracts))
-        
-        for row, contract in enumerate(self.filtered_contracts):
-            # Checkbox de sélection
-            check_item = QTableWidgetItem()
-            check_item.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
-            check_item.setCheckState(Qt.Unchecked)
-            self.table.setItem(row, 0, check_item)
-            
-            # Police
-            self.table.setItem(row, 0, QTableWidgetItem(contract.get('numero_police', '-')))
-            
-            # Souscripteur
-            self.table.setItem(row, 1, QTableWidgetItem(contract.get('owner_name', '-')))
-            
-            # Véhicule
-            self.table.setItem(row, 2, QTableWidgetItem(contract.get('vehicle_plate', '-')))
-            
-            # Dates
-            self.table.setItem(row, 3, QTableWidgetItem(contract.get('date_debut', '-')))
-            self.table.setItem(row, 4, QTableWidgetItem(contract.get('date_fin', '-')))
-            
-            # Prime
-            prime = contract.get('prime_totale_ttc', 0)
-            self.table.setItem(row, 5, QTableWidgetItem(f"XAF {prime:,.0f}".replace(",", " ")))
-            
-            # Statut
-            status = contract.get('statut', 'INCONNU')
-            status_label = contract.get('statut_label', status)
-            status_item = QTableWidgetItem(str(status_label))
-            status_colors = {
-                'ACTIF': Colors.SUCCESS,
-                'PROFORMAT': Colors.WARNING,
-                'EXPIRE': Colors.DANGER,
-                'RESILIE': Colors.DANGER,
-                'ANNULE': Colors.TEXT_MUTED
+        self.load_avenants()
+
+    def _build_stats_row(self):
+        """4 StatCards identiques à evaluation_page"""
+        wrapper = QWidget()
+        wrapper.setStyleSheet("background: transparent;")
+        layout = QHBoxLayout(wrapper)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(14)
+
+        self.card_total = StatCard("fa5s.file-alt", "Total contrats", "0",
+                                   "#dbeafe", "#1e40af")
+        self.card_active = StatCard("fa5s.check-circle", "Actifs", "0",
+                                    "#d1fae5", "#059669")
+        self.card_expiring = StatCard("fa5s.clock", "Échéance < 30j", "0",
+                                      "#fed7aa", "#ea580c")
+        self.card_revenue = StatCard("fa5s.coins", "CA mensuel", "0 FCFA",
+                                     "#ede9fe", "#6d28d9")
+        self.card_avenants = StatCard("fa5s.file-signature", "Avenants en cours", "0",
+                                    "#ede9fe", "#6d28d9")
+
+        layout.addWidget(self.card_total)
+        layout.addWidget(self.card_active)
+        layout.addWidget(self.card_expiring)
+        layout.addWidget(self.card_revenue)
+        return wrapper
+
+    def _build_tabs_card(self):
+        """Carte avec tabs Contrats / Échéances / Statistiques"""
+        card = QFrame()
+        card.setStyleSheet("""
+            QFrame { background: white; border: 1px solid #e2e8f0; border-radius: 14px; }
+        """)
+        shadow = QGraphicsDropShadowEffect()
+        shadow.setBlurRadius(12)
+        shadow.setColor(QColor(0, 0, 0, 15))
+        shadow.setOffset(0, 2)
+        card.setGraphicsEffect(shadow)
+
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.tabs = QTabWidget()
+        self.tabs.setStyleSheet("""
+            QTabWidget::pane { border: none; background: transparent; }
+            QTabBar { background: transparent; }
+            QTabBar::tab {
+                padding: 12px 24px; background-color: transparent; border: none;
+                border-bottom: 2px solid transparent; color: #64748b;
+                font-size: 13px; font-weight: 600; margin-right: 4px;
             }
-            status_item.setForeground(QColor(status_colors.get(status, Colors.TEXT_SECONDARY)))
-            self.table.setItem(row, 6, status_item)
-            
-            # Paiement
-            payment = contract.get('statut_paiement', 'NON_PAYE')
-            payment_label = contract.get('statut_paiement_label', str(payment))
-            payment_item = QTableWidgetItem(str(payment_label))
-            payment_color = Colors.SUCCESS if payment == "PAYE" else Colors.WARNING
-            payment_item.setForeground(QColor(payment_color))
-            self.table.setItem(row, 7, payment_item)
-            
-            # Échéance
-            days_left = self.get_days_left_from_summary(contract)
-            days_item = QTableWidgetItem(days_left)
-            if "J-7" in days_left or "Expiré" in days_left:
-                days_item.setForeground(QColor(Colors.DANGER))
-            elif "J-15" in days_left:
-                days_item.setForeground(QColor(Colors.WARNING))
-            self.table.setItem(row, 8, days_item)
-            
-            # Actions
-            actions_widget = self.create_actions_widget(contract)
-            self.table.setCellWidget(row, 9, actions_widget)
-    
-    def get_days_left_from_summary(self, contract):
-        """Calcule les jours restants à partir du résumé"""
-        date_fin = contract.get('date_fin')
-        if not date_fin or date_fin == '-':
-            return "-"
-        
+            QTabBar::tab:hover { color: #1e293b; }
+            QTabBar::tab:selected { color: #2563eb; border-bottom: 2px solid #2563eb; }
+        """)
+        self.tabs.addTab(self._build_contracts_tab(), "  Contrats  ")
+        self.tabs.addTab(self._build_expiring_tab(), "  Échéances  ")
+        self.tabs.addTab(self._build_stats_tab(), "  Statistiques  ")
+        self.tabs.addTab(self._build_avenants_tab(), "  Avenants  ") 
+        layout.addWidget(self.tabs)
+        return card
+
+    def _build_stats_tab(self):
+        """Onglet Statistiques (placeholder)"""
+        tab = QWidget()
+        tab.setStyleSheet("background: transparent;")
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(25, 25, 25, 25)
+        layout.setSpacing(16)
+
+        placeholder = QLabel(
+            "📊 Les statistiques détaillées (graphiques) seront ajoutées prochainement."
+        )
+        placeholder.setAlignment(Qt.AlignCenter)
+        placeholder.setStyleSheet("color: #94a3b8; font-size: 13px;")
+        layout.addWidget(placeholder)
+        layout.addStretch()
+        return tab
+
+    def on_export(self):
+        """Exporte les contrats filtrés en CSV"""
+        from PySide6.QtWidgets import QFileDialog
+
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Exporter les contrats",
+            f"contrats_{datetime.now().strftime('%Y%m%d')}.csv",
+            "CSV (*.csv)"
+        )
+        if not path:
+            return
+
         try:
-            end_date = datetime.strptime(date_fin, "%d/%m/%Y").date()
-            days_left = (end_date - datetime.now().date()).days
-            
-            if days_left < 0:
-                return "⚠️ Expiré"
-            elif days_left == 0:
-                return "⚠️ Aujourd'hui"
-            elif days_left <= 7:
-                return f"🔴 J-{days_left}"
-            elif days_left <= 15:
-                return f"🟡 J-{days_left}"
-            elif days_left <= 30:
-                return f"🟢 J-{days_left}"
+            with open(path, 'w', newline='', encoding='utf-8') as f:
+                writer = csv.writer(f)
+                writer.writerow([
+                    "Police", "Souscripteur", "Véhicule", "Début", "Fin",
+                    "Prime TTC", "Statut", "Paiement"
+                ])
+                for c in self.filtered_contracts:
+                    writer.writerow([
+                        c.get('numero_police', ''),
+                        c.get('owner_name', ''),
+                        c.get('vehicle_plate', ''),
+                        c.get('date_debut', ''),
+                        c.get('date_fin', ''),
+                        c.get('prime_totale_ttc', 0),
+                        str(c.get('statut', '')),
+                        str(c.get('statut_paiement', '')),
+                    ])
+            QMessageBox.information(
+                self, "Export réussi",
+                f"{len(self.filtered_contracts)} contrats exportés"
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur export", str(e))
+
+    def _build_contracts_tab(self):
+        tab = QWidget()
+        tab.setStyleSheet("background: transparent;")
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # ── Header ──
+        header = QFrame()
+        header.setStyleSheet("""
+            QFrame { background: transparent; border: none; border-bottom: 1px solid #f1f5f9; }
+        """)
+        h_layout = QHBoxLayout(header)
+        h_layout.setContentsMargins(20, 16, 20, 16)
+        h_layout.setSpacing(10)
+
+        # Titre avec icône liste
+        title_row = QHBoxLayout()
+        title_row.setSpacing(8)
+        title_icon = QLabel()
+        title_icon.setPixmap(qta.icon('fa5s.list', color='#2563eb').pixmap(QSize(14, 14)))
+        title_row.addWidget(title_icon)
+        title_lbl = QLabel("Liste des Contrats")
+        title_lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #0f172a; background: transparent;")
+        title_row.addWidget(title_lbl)
+        title_row.addStretch()
+        h_layout.addLayout(title_row)
+        h_layout.addStretch()
+
+        # Recherche
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Recherche")
+        self.search_input.setFixedWidth(220)
+        self.search_input.setStyleSheet("""
+            QLineEdit {
+                background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+                padding: 6px 12px; font-size: 12px; color: #1e293b;
+            }
+            QLineEdit:focus { border-color: #3b82f6; background: white; }
+        """)
+        self.search_input.textChanged.connect(self._on_search_changed)
+        h_layout.addWidget(self.search_input)
+
+        # Export
+        btn_export = QPushButton("  Export")
+        btn_export.setCursor(Qt.PointingHandCursor)
+        btn_export.setIcon(qta.icon('fa5s.download', color='#1e293b'))
+        btn_export.setIconSize(QSize(12, 12))
+        btn_export.setStyleSheet("""
+            QPushButton {
+                background: white; border: 1px solid #e2e8f0; border-radius: 8px;
+                padding: 6px 14px; font-size: 12px; color: #1e293b;
+                font-weight: 500; text-align: left;
+            }
+            QPushButton:hover { background: #f8fafc; border-color: #cbd5e1; }
+        """)
+        btn_export.clicked.connect(self.on_export)
+        h_layout.addWidget(btn_export)
+
+        layout.addWidget(header)
+
+        # ── Tableau (8 colonnes + actions) ──
+        self.table = QTableWidget()
+        self.table.setColumnCount(9)
+        self.table.setHorizontalHeaderLabels([
+            "Police", "Souscripteur", "Véhicule", "Début", "Fin",
+            "Prime TTC", "Statut", "Paiement", "Actions"
+        ])
+
+        # ── Styles identiques à evaluation_page ──
+        self.table.setStyleSheet("""
+            QTableWidget {
+                background: white; border: none; gridline-color: transparent; outline: none;
+            }
+            QTableWidget::item {
+                padding: 12px 8px; border-bottom: 1px solid #f1f5f9;
+                color: #1e293b; font-size: 12px;
+            }
+            QTableWidget::item:selected { background: #eff6ff; color: #1e293b; }
+            QTableWidget::item:hover { background: #f8fafc; }
+            QHeaderView::section {
+                background: #f8fafc; padding: 12px 8px; font-weight: 600;
+                font-size: 12px; color: #475569; border: none;
+                border-bottom: 1px solid #e2e8f0; border-top: 1px solid #f1f5f9;
+            }
+            QScrollBar:vertical {
+                background: transparent; width: 8px; margin: 0;
+            }
+            QScrollBar::handle:vertical {
+                background: #cbd5e1; border-radius: 4px; min-height: 30px;
+            }
+            QScrollBar::handle:vertical:hover { background: #94a3b8; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+        """)
+        self.table.setAlternatingRowColors(False)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(52)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setShowGrid(False)
+
+        header_view = self.table.horizontalHeader()
+        header_view.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        header_view.setSectionResizeMode(1, QHeaderView.Stretch)
+        header_view.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        header_view.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        header_view.setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        header_view.setSectionResizeMode(5, QHeaderView.ResizeToContents)
+        header_view.setSectionResizeMode(6, QHeaderView.ResizeToContents)
+        header_view.setSectionResizeMode(7, QHeaderView.ResizeToContents)
+        header_view.setSectionResizeMode(8, QHeaderView.Fixed)
+        self.table.setColumnWidth(8, 60)
+
+        self.table.itemSelectionChanged.connect(self._on_selection_changed)
+        self.table.doubleClicked.connect(self._on_double_clicked)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_context_menu)
+
+        layout.addWidget(self.table)
+
+        # ── Pagination ──
+        layout.addWidget(self._build_pagination())
+
+        return tab
+
+    def _fill_contract_row(self, row: int, c: dict):
+        # 0. Police
+        police_item = QTableWidgetItem(c.get('numero_police', '-'))
+        police_item.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
+        police_item.setForeground(QColor("#2563eb"))
+        police_item.setData(Qt.UserRole, c)
+        self.table.setItem(row, 0, police_item)
+
+        # 1. Souscripteur
+        self.table.setItem(row, 1, QTableWidgetItem(c.get('owner_name', '-')))
+
+        # 2. Véhicule
+        self.table.setItem(row, 2, QTableWidgetItem(c.get('vehicle_plate', '-')))
+
+        # 3-4. Dates
+        self.table.setItem(row, 3, QTableWidgetItem(c.get('date_debut', '-')))
+        self.table.setItem(row, 4, QTableWidgetItem(c.get('date_fin', '-')))
+
+        # 5. Prime TTC
+        prime = c.get('prime_totale_ttc', 0) or 0
+        prime_str = f"{float(prime):,.0f}".replace(",", " ")
+        prime_item = QTableWidgetItem(f"{prime_str} FCFA")
+        prime_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.table.setItem(row, 5, prime_item)
+
+        # 6. Statut (badge)
+        statut_raw = c.get('statut', 'INCONNU')
+        statut_str = statut_raw.value if hasattr(statut_raw, 'value') else str(statut_raw)
+        badge = StatusBadge(statut_str)
+        badge_container = QWidget()
+        bl = QHBoxLayout(badge_container)
+        bl.setContentsMargins(4, 6, 4, 6)
+        bl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        bl.addWidget(badge)
+        bl.addStretch()
+        self.table.setCellWidget(row, 6, badge_container)
+
+        # 7. Paiement (badge)
+        pay_raw = c.get('statut_paiement', 'NON_PAYE')
+        pay_str = pay_raw.value if hasattr(pay_raw, 'value') else str(pay_raw)
+        pay_badge = PaymentBadge(pay_str)
+        pay_container = QWidget()
+        pl = QHBoxLayout(pay_container)
+        pl.setContentsMargins(4, 6, 4, 6)
+        pl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        pl.addWidget(pay_badge)
+        pl.addStretch()
+        self.table.setCellWidget(row, 7, pay_container)
+
+        # 8. Actions (bouton ⋯)
+        btn_actions = QPushButton()
+        btn_actions.setCursor(Qt.PointingHandCursor)
+        btn_actions.setFixedSize(32, 28)
+        btn_actions.setIcon(qta.icon('fa5s.ellipsis-h', color='#64748b'))
+        btn_actions.setIconSize(QSize(14, 14))
+        btn_actions.setStyleSheet("""
+            QPushButton {
+                background: transparent; border: 1px solid #e2e8f0; border-radius: 6px;
+            }
+            QPushButton:hover { background: #f1f5f9; border-color: #cbd5e1; }
+            QPushButton:pressed { background: #e2e8f0; }
+        """)
+        btn_actions.setToolTip("Actions")
+        btn_actions.clicked.connect(
+            lambda checked=False, contract=c, b=btn_actions:
+                self._show_row_actions_menu(contract, b)
+        )
+        ac = QWidget()
+        al = QHBoxLayout(ac)
+        al.setContentsMargins(4, 6, 4, 6)
+        al.setAlignment(Qt.AlignCenter)
+        al.addWidget(btn_actions)
+        self.table.setCellWidget(row, 8, ac)
+
+    def _menu_style(self) -> str:
+        return """
+            QMenu {
+                background: white; border: 1px solid #e2e8f0; border-radius: 10px;
+                padding: 6px; min-width: 230px;
+            }
+            QMenu::item {
+                padding: 8px 16px; border-radius: 6px;
+                font-size: 12px; color: #1e293b;
+            }
+            QMenu::item:selected { background: #eff6ff; color: #2563eb; }
+            QMenu::item:disabled { color: #94a3b8; }
+            QMenu::separator { height: 1px; background: #f1f5f9; margin: 4px 8px; }
+        """
+
+    def _show_row_actions_menu(self, c: dict, button: QPushButton):
+        menu = QMenu(self)
+        menu.setStyleSheet(self._menu_style())
+
+        # Voir
+        act_view = menu.addAction(
+            qta.icon('fa5s.eye', color='#64748b'), "  Voir les détails"
+        )
+        act_view.triggered.connect(lambda: self.on_view_contract(c))
+
+        # Modifier
+        act_edit = menu.addAction(
+            qta.icon('fa5s.edit', color='#f59e0b'), "  Modifier"
+        )
+        act_edit.triggered.connect(lambda: self.on_edit_contract(c))
+
+        # Renouveler (seulement si échéance proche)
+        if self._is_expiring(c):
+            act_renew = menu.addAction(
+                qta.icon('fa5s.redo', color='#22c55e'), "  Renouveler"
+            )
+            act_renew.triggered.connect(lambda: self.on_renew_contract(c))
+
+        menu.addSeparator()
+
+        # PDF
+        act_pdf = menu.addAction(
+            qta.icon('fa5s.file-pdf', color='#dc2626'), "  Télécharger la police"
+        )
+        act_pdf.triggered.connect(lambda: self._download_contract_pdf(c))
+
+        # Paiement
+        act_pay = menu.addAction(
+            qta.icon('fa5s.money-bill-wave', color='#2563eb'), "  Enregistrer un paiement"
+        )
+        act_pay.triggered.connect(lambda: self._record_payment(c))
+
+        menu.addSeparator()
+
+        # Résilier
+        act_cancel = menu.addAction(
+            qta.icon('fa5s.ban', color='#ef4444'), "  Résilier le contrat"
+        )
+        act_cancel.triggered.connect(lambda: self.on_delete_contract(c))
+
+        # Copier
+        act_copy = menu.addAction(
+            qta.icon('fa5s.copy', color='#64748b'), "  Copier le N° de police"
+        )
+        act_copy.triggered.connect(
+            lambda: self._copy_to_clipboard(c.get('numero_police', ''))
+        )
+
+        menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
+
+    def on_renew_contract(self, c: dict):
+        """Renouvelle un contrat (stub à compléter avec la logique de renouvellement)"""
+        police = c.get('numero_police', 'N/A')
+        reply = QMessageBox.question(
+            self, "Renouvellement",
+            f"Voulez-vous renouveler le contrat {police} pour une nouvelle période ?",
+            QMessageBox.Yes | QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        if self.contract_ctrl and hasattr(self.contract_ctrl, 'prepare_renewal'):
+            try:
+                success, msg = self.contract_ctrl.prepare_renewal(
+                    contract_id=c.get('id'),
+                    user_id=getattr(self.user, 'id', 1),
+                )
+                if success:
+                    QMessageBox.information(self, "Succès", msg or "Renouvellement préparé")
+                    self.load_data()
+                else:
+                    QMessageBox.warning(self, "Erreur", msg)
+            except Exception as e:
+                QMessageBox.critical(self, "Erreur", str(e))
+        else:
+            QMessageBox.information(
+                self, "Renouvellement",
+                f"Renouvellement du contrat {police}\n"
+                f"(méthode 'prepare_renewal' à implémenter dans le contrôleur)"
+            )
+
+    def _build_secondary_actions(self):
+        wrapper = QWidget()
+        wrapper.setStyleSheet("background: transparent;")
+        layout = QHBoxLayout(wrapper)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        btn_style = """
+            QPushButton {
+                background: white; border: 1px solid #e2e8f0; border-radius: 8px;
+                padding: 8px 16px; font-size: 12px; font-weight: 600;
+                color: #1e293b; text-align: left;
+            }
+            QPushButton:hover {
+                background: #f8fafc; border-color: %s; color: %s;
+            }
+            QPushButton:disabled {
+                background: #f8fafc; color: #cbd5e1; border-color: #e2e8f0;
+            }
+        """
+
+        self.btn_view = QPushButton("  Voir détails")
+        self.btn_view.setCursor(Qt.PointingHandCursor)
+        self.btn_view.setIcon(qta.icon('fa5s.eye', color='#64748b'))
+        self.btn_view.setIconSize(QSize(14, 14))
+        self.btn_view.setStyleSheet(btn_style % ("#94a3b8", "#0f172a"))
+        self.btn_view.clicked.connect(self._view_selected)
+        self.btn_view.setEnabled(False)
+        layout.addWidget(self.btn_view)
+
+        self.btn_edit = QPushButton("  Modifier")
+        self.btn_edit.setCursor(Qt.PointingHandCursor)
+        self.btn_edit.setIcon(qta.icon('fa5s.edit', color='#d97706'))
+        self.btn_edit.setIconSize(QSize(14, 14))
+        self.btn_edit.setStyleSheet(btn_style % ("#f59e0b", "#d97706"))
+        self.btn_edit.clicked.connect(self._edit_selected)
+        self.btn_edit.setEnabled(False)
+        layout.addWidget(self.btn_edit)
+
+        self.btn_renew = QPushButton("  Renouveler")
+        self.btn_renew.setCursor(Qt.PointingHandCursor)
+        self.btn_renew.setIcon(qta.icon('fa5s.redo', color='#16a34a'))
+        self.btn_renew.setIconSize(QSize(14, 14))
+        self.btn_renew.setStyleSheet(btn_style % ("#22c55e", "#16a34a"))
+        self.btn_renew.clicked.connect(self._renew_selected)
+        self.btn_renew.setEnabled(False)
+        layout.addWidget(self.btn_renew)
+
+        self.btn_cancel = QPushButton("  Résilier")
+        self.btn_cancel.setCursor(Qt.PointingHandCursor)
+        self.btn_cancel.setIcon(qta.icon('fa5s.ban', color='#dc2626'))
+        self.btn_cancel.setIconSize(QSize(14, 14))
+        self.btn_cancel.setStyleSheet(btn_style % ("#ef4444", "#dc2626"))
+        self.btn_cancel.clicked.connect(self._cancel_selected)
+        self.btn_cancel.setEnabled(False)
+        layout.addWidget(self.btn_cancel)
+
+        layout.addStretch()
+
+        # PDF
+        self.btn_pdf = QPushButton("  Police PDF")
+        self.btn_pdf.setCursor(Qt.PointingHandCursor)
+        self.btn_pdf.setIcon(qta.icon('fa5s.file-pdf', color='#dc2626'))
+        self.btn_pdf.setIconSize(QSize(14, 14))
+        self.btn_pdf.setStyleSheet(btn_style % ("#ef4444", "#dc2626"))
+        self.btn_pdf.clicked.connect(self._download_selected_pdf)
+        self.btn_pdf.setEnabled(False)
+        layout.addWidget(self.btn_pdf)
+
+        return wrapper
+
+    def _on_selection_changed(self):
+        row = self.table.currentRow()
+        if row < 0:
+            self.btn_view.setEnabled(False)
+            self.btn_edit.setEnabled(False)
+            self.btn_renew.setEnabled(False)
+            self.btn_cancel.setEnabled(False)
+            self.btn_pdf.setEnabled(False)
+            return
+
+        item = self.table.item(row, 0)
+        if not item:
+            return
+        c = item.data(Qt.UserRole)
+        if not c:
+            return
+
+        statut = str(c.get('statut', '')).upper()
+        est_actif = statut == 'ACTIF'
+        est_expirant = self._is_expiring(c)
+
+        self.btn_view.setEnabled(True)
+        self.btn_edit.setEnabled(est_actif or statut == 'PROFORMAT')
+        self.btn_renew.setEnabled(est_expirant or statut == 'EXPIRE')
+        self.btn_cancel.setEnabled(est_actif)
+        self.btn_pdf.setEnabled(True)
+
+    def _is_expiring(self, c: dict) -> bool:
+        """Vrai si le contrat expire dans les 30 prochains jours"""
+        date_fin = c.get('date_fin')
+        if not date_fin or date_fin == '-':
+            return False
+        try:
+            end = datetime.strptime(date_fin, "%d/%m/%Y").date()
+            delta = (end - datetime.now().date()).days
+            return 0 <= delta <= 30
+        except (ValueError, TypeError):
+            return False
+        
+    def _update_stats(self, contracts: list):
+        total = len(contracts)
+        active = sum(1 for c in contracts if str(c.get('statut', '')).upper() == 'ACTIF')
+        expiring = sum(1 for c in contracts if self._is_expiring(c))
+        total_premium = sum(
+            float(c.get('prime_totale_ttc', 0) or 0) for c in contracts
+        )
+        monthly = total_premium / 12 if total else 0
+
+        def _set(card, value):
+            for lbl in card.findChildren(QLabel):
+                if lbl.objectName() == "stat_value":
+                    lbl.setText(value)
+                    break
+
+        _set(self.card_total, str(total))
+        _set(self.card_active, str(active))
+        _set(self.card_expiring, str(expiring))
+        _set(self.card_revenue, f"{monthly/1_000_000:.1f}M FCFA" if monthly >= 1_000_000
+                                 else f"{monthly/1_000:.0f}k FCFA" if monthly >= 1_000
+                                 else f"{monthly:.0f} FCFA")
+
+    def _build_expiring_tab(self):
+        tab = QWidget()
+        tab.setStyleSheet("background: transparent;")
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # Header
+        header = QFrame()
+        header.setStyleSheet("""
+            QFrame { background: transparent; border: none; border-bottom: 1px solid #f1f5f9; }
+        """)
+        h_layout = QHBoxLayout(header)
+        h_layout.setContentsMargins(20, 16, 20, 16)
+        h_layout.setSpacing(8)
+
+        icon = QLabel()
+        icon.setPixmap(qta.icon('fa5s.calendar-alt', color='#ea580c').pixmap(QSize(14, 14)))
+        h_layout.addWidget(icon)
+        title = QLabel("Contrats à renouveler (< 30 jours)")
+        title.setStyleSheet("font-size: 16px; font-weight: 700; color: #0f172a; background: transparent;")
+        h_layout.addWidget(title)
+        h_layout.addStretch()
+        layout.addWidget(header)
+
+        # Tableau 5 colonnes
+        self.expiring_table = QTableWidget()
+        self.expiring_table.setColumnCount(5)
+        self.expiring_table.setHorizontalHeaderLabels([
+            "Police", "Souscripteur", "Date fin", "Jours restants", "Actions"
+        ])
+        self.expiring_table.setStyleSheet(self.table.styleSheet())
+        self.expiring_table.verticalHeader().setVisible(False)
+        self.expiring_table.verticalHeader().setDefaultSectionSize(52)
+        self.expiring_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.expiring_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.expiring_table.setShowGrid(False)
+
+        eh = self.expiring_table.horizontalHeader()
+        eh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        eh.setSectionResizeMode(1, QHeaderView.Stretch)
+        eh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        eh.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        eh.setSectionResizeMode(4, QHeaderView.Fixed)
+        self.expiring_table.setColumnWidth(4, 60)
+
+        layout.addWidget(self.expiring_table)
+        return tab
+
+    def on_new_contract(self):
+        """Ouvre le dialogue de création d'un nouveau contrat"""
+        try:
+            from addons.Automobiles.views.contract_view import ContractDialog
+
+            dialog = ContractDialog(self.contract_ctrl, parent=self)
+            if dialog.exec() == QDialog.Accepted:
+                self.load_data()
+                QMessageBox.information(self, "Succès", "Contrat créé avec succès")
+
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Erreur",
+                f"Impossible d'ouvrir le formulaire de création :\n{str(e)}"
+            )
+            import traceback
+            traceback.print_exc()
+
+    def on_view_contract(self, c: dict):
+        """Affiche les détails d'un contrat dans une boîte de dialogue"""
+        if not c:
+            return
+
+        police = c.get('numero_police', '-')
+        owner = c.get('owner_name', '-')
+        plate = c.get('vehicle_plate', '-')
+        debut = c.get('date_debut', '-')
+        fin = c.get('date_fin', '-')
+        prime = float(c.get('prime_totale_ttc', 0) or 0)
+        prime_str = f"{prime:,.0f}".replace(",", " ")
+
+        statut_raw = c.get('statut', 'INCONNU')
+        statut_str = statut_raw.value if hasattr(statut_raw, 'value') else str(statut_raw)
+
+        pay_raw = c.get('statut_paiement', 'NON_PAYE')
+        pay_str = pay_raw.value if hasattr(pay_raw, 'value') else str(pay_raw)
+
+        # Calcul des jours restants
+        try:
+            end = datetime.strptime(fin, "%d/%m/%Y").date()
+            jours = (end - datetime.now().date()).days
+            jours_txt = f"{jours} jours" if jours >= 0 else f"Expiré depuis {abs(jours)} jours"
+        except (ValueError, TypeError):
+            jours_txt = "N/A"
+
+        QMessageBox.information(
+            self,
+            f"Contrat {police}",
+            f"<b>N° Police :</b> {police}<br>"
+            f"<b>Souscripteur :</b> {owner}<br>"
+            f"<b>Véhicule :</b> {plate}<br><br>"
+            f"<b>Date début :</b> {debut}<br>"
+            f"<b>Date fin :</b> {fin}<br>"
+            f"<b>Échéance :</b> {jours_txt}<br><br>"
+            f"<b>Prime TTC :</b> {prime_str} FCFA<br>"
+            f"<b>Statut :</b> {statut_str}<br>"
+            f"<b>Paiement :</b> {pay_str}"
+        )
+
+    def on_edit_contract(self, c: dict):
+        """Ouvre le dialogue de modification d'un contrat existant"""
+        if not c:
+            return
+
+        contract_id = c.get('id')
+        if not contract_id:
+            QMessageBox.warning(self, "Erreur", "ID du contrat manquant")
+            return
+
+        # Sécurité : refuser l'édition d'un contrat résilié/expiré
+        statut = str(c.get('statut', '')).upper()
+        if statut in ('RESILIE', 'ANNULE'):
+            QMessageBox.warning(
+                self, "Non autorisé",
+                f"Un contrat {statut} ne peut plus être modifié."
+            )
+            return
+
+        try:
+            from addons.Automobiles.views.contract_view import ContractDialog
+
+            dialog = ContractDialog(
+                self.contract_ctrl,
+                contract_id=contract_id,
+                parent=self
+            )
+            if dialog.exec() == QDialog.Accepted:
+                self.load_data()
+                QMessageBox.information(self, "Succès", "Contrat modifié avec succès")
+
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Erreur",
+                f"Impossible d'ouvrir le formulaire de modification :\n{str(e)}"
+            )
+            import traceback
+            traceback.print_exc()
+
+    def on_delete_contract(self, c: dict):
+        """Résilie (suppression logique) un contrat"""
+        if not c:
+            return
+
+        police = c.get('numero_police', 'N/A')
+        contract_id = c.get('id')
+
+        if not contract_id:
+            QMessageBox.warning(self, "Erreur", "ID du contrat manquant")
+            return
+
+        reply = QMessageBox.question(
+            self, "Confirmation",
+            f"Voulez-vous vraiment résilier le contrat {police} ?\n\n"
+            f"Cette action est irréversible (suppression logique).",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        if not self.contract_ctrl:
+            QMessageBox.warning(self, "Erreur", "Contrôleur contrats indisponible")
+            return
+
+        try:
+            user_id = getattr(self.user, 'id', 1)
+
+            # Essayer la méthode dédiée 'resilier_contract' ou 'delete_contract'
+            if hasattr(self.contract_ctrl, 'resilier_contract'):
+                success, message = self.contract_ctrl.resilier_contract(
+                    contract_id, user_id
+                )
+            elif hasattr(self.contract_ctrl, 'delete_contract'):
+                success, message = self.contract_ctrl.delete_contract(
+                    contract_id, user_id
+                )
             else:
-                return f"{days_left} jours"
-        except:
-            return "-"
-    
-    def create_actions_widget(self, contract):
-        """Crée les boutons d'action"""
-        widget = QWidget()
-        layout = QHBoxLayout(widget)
-        layout.setContentsMargins(Spacing.XS, Spacing.XS, Spacing.XS, Spacing.XS)
-        layout.setSpacing(Spacing.XS)
-        
-        actions = [
-            ("👁️", "Voir détails", self.on_view_contract),
-            ("✏️", "Modifier", self.on_edit_contract),
-            ("📄", "PDF", self.on_generate_pdf),
-            ("🗑️", "Supprimer", self.on_delete_contract)
-        ]
-        
-        for icon, tooltip, callback in actions:
-            btn = QPushButton(icon)
-            btn.setFixedSize(30, 30)
-            btn.setToolTip(tooltip)
+                QMessageBox.information(
+                    self, "Info",
+                    "Aucune méthode 'delete_contract' ou 'resilier_contract' "
+                    "n'est disponible dans le contrôleur."
+                )
+                return
+
+            if success:
+                QMessageBox.information(self, "Succès", message or "Contrat résilié")
+                self.load_data()
+            else:
+                QMessageBox.critical(self, "Erreur", message or "Échec de la résiliation")
+
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", str(e))
+            import traceback
+            traceback.print_exc()
+
+    def _build_avenants_tab(self):
+        """Onglet Avenants — liste des avenants avec recherche et filtres"""
+        tab = QWidget()
+        tab.setStyleSheet("background: transparent;")
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # ── Header ──
+        header = QFrame()
+        header.setStyleSheet("""
+            QFrame { background: transparent; border: none; border-bottom: 1px solid #f1f5f9; }
+        """)
+        h_layout = QHBoxLayout(header)
+        h_layout.setContentsMargins(20, 16, 20, 16)
+        h_layout.setSpacing(10)
+
+        # Titre
+        title_row = QHBoxLayout()
+        title_row.setSpacing(8)
+        icon = QLabel()
+        icon.setPixmap(qta.icon('fa5s.file-signature', color='#8b5cf6').pixmap(QSize(14, 14)))
+        title_row.addWidget(icon)
+        title_lbl = QLabel("Liste des Avenants")
+        title_lbl.setStyleSheet(
+            "font-size: 16px; font-weight: 700; color: #0f172a; background: transparent;"
+        )
+        title_row.addWidget(title_lbl)
+        title_row.addStretch()
+        h_layout.addLayout(title_row)
+        h_layout.addStretch()
+
+        # Recherche
+        self.avenant_search = QLineEdit()
+        self.avenant_search.setPlaceholderText("Recherche")
+        self.avenant_search.setFixedWidth(220)
+        self.avenant_search.setStyleSheet("""
+            QLineEdit {
+                background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+                padding: 6px 12px; font-size: 12px; color: #1e293b;
+            }
+            QLineEdit:focus { border-color: #3b82f6; background: white; }
+        """)
+        self.avenant_search.textChanged.connect(self._on_avenant_search_changed)
+        h_layout.addWidget(self.avenant_search)
+
+        # Filtre type
+        self.avenant_type_filter = QComboBox()
+        self.avenant_type_filter.addItems([
+            "Tous types", "ADMINISTRATIF", "FINANCIER", "RISQUE", "GARANTIE"
+        ])
+        self.avenant_type_filter.setStyleSheet("""
+            QComboBox {
+                background: white; border: 1px solid #e2e8f0; border-radius: 8px;
+                padding: 6px 10px; font-size: 12px; color: #1e293b; min-width: 150px;
+            }
+            QComboBox:hover { border-color: #3b82f6; }
+            QComboBox::drop-down { border: none; width: 20px; }
+            QComboBox::down-arrow {
+                image: none; border-left: 4px solid transparent;
+                border-right: 4px solid transparent; border-top: 5px solid #64748b;
+                margin-right: 6px;
+            }
+        """)
+        self.avenant_type_filter.currentTextChanged.connect(self._on_avenant_filter_changed)
+        h_layout.addWidget(self.avenant_type_filter)
+
+        # Filtre statut
+        self.avenant_status_filter = QComboBox()
+        self.avenant_status_filter.addItems([
+            "Tous statuts", "BROUILLON", "VALIDE", "SIGNE", "ANNULE"
+        ])
+        self.avenant_status_filter.setStyleSheet(self.avenant_type_filter.styleSheet())
+        self.avenant_status_filter.currentTextChanged.connect(self._on_avenant_filter_changed)
+        h_layout.addWidget(self.avenant_status_filter)
+
+        # Bouton Nouvel avenant
+        self.btn_new_avenant = QPushButton("  Nouvel avenant")
+        self.btn_new_avenant.setCursor(Qt.PointingHandCursor)
+        self.btn_new_avenant.setFixedHeight(34)
+        self.btn_new_avenant.setIcon(qta.icon('fa5s.plus-circle', color='white'))
+        self.btn_new_avenant.setIconSize(QSize(12, 12))
+        self.btn_new_avenant.setStyleSheet("""
+            QPushButton {
+                background: #8b5cf6; color: white; border: none; border-radius: 8px;
+                padding: 6px 14px; font-size: 12px; font-weight: 700; text-align: left;
+            }
+            QPushButton:hover { background: #7c3aed; }
+            QPushButton:pressed { background: #6d28d9; }
+        """)
+        self.btn_new_avenant.clicked.connect(self.on_new_avenant)
+        h_layout.addWidget(self.btn_new_avenant)
+
+        layout.addWidget(header)
+
+        # ── Tableau ──
+        self.table_avenants = QTableWidget()
+        self.table_avenants.setColumnCount(8)
+        self.table_avenants.setHorizontalHeaderLabels([
+            "N° Avenant", "Police", "Type", "Date effet",
+            "Prime avant", "Prime après", "Statut", "Actions"
+        ])
+        self.table_avenants.setStyleSheet(self.table.styleSheet())
+        self.table_avenants.setAlternatingRowColors(False)
+        self.table_avenants.verticalHeader().setVisible(False)
+        self.table_avenants.verticalHeader().setDefaultSectionSize(52)
+        self.table_avenants.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table_avenants.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table_avenants.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table_avenants.setShowGrid(False)
+
+        ah = self.table_avenants.horizontalHeader()
+        ah.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(5, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(6, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(7, QHeaderView.Fixed)
+        self.table_avenants.setColumnWidth(7, 60)
+
+        self.table_avenants.itemSelectionChanged.connect(self._on_avenant_selection_changed)
+        self.table_avenants.doubleClicked.connect(self._on_avenant_double_clicked)
+        self.table_avenants.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table_avenants.customContextMenuRequested.connect(
+            self._show_avenant_context_menu
+        )
+
+        layout.addWidget(self.table_avenants)
+
+        # ── Pagination ──
+        layout.addWidget(self._build_avenant_pagination())
+
+        return tab
+
+    def _build_avenant_pagination(self):
+        pagination = QFrame()
+        pagination.setStyleSheet("""
+            QFrame { background: transparent; border: none; border-top: 1px solid #f1f5f9; }
+        """)
+        layout = QHBoxLayout(pagination)
+        layout.setContentsMargins(20, 12, 20, 12)
+        layout.setSpacing(10)
+        layout.addStretch()
+
+        self.lbl_pagination_avenant = QLabel("0-0 de 0")
+        self.lbl_pagination_avenant.setStyleSheet(
+            "color: #64748b; font-size: 12px; background: transparent;"
+        )
+        layout.addWidget(self.lbl_pagination_avenant)
+
+        self.btn_prev_avenant = QPushButton("  Précédent")
+        self.btn_prev_avenant.setCursor(Qt.PointingHandCursor)
+        self.btn_prev_avenant.setIcon(qta.icon('fa5s.chevron-left', color='#8b5cf6'))
+        self.btn_prev_avenant.setIconSize(QSize(10, 10))
+        self.btn_prev_avenant.setStyleSheet("""
+            QPushButton {
+                background: transparent; border: none; color: #8b5cf6;
+                font-size: 12px; font-weight: 600; padding: 4px 8px; text-align: left;
+            }
+            QPushButton:hover { color: #6d28d9; text-decoration: underline; }
+            QPushButton:disabled { color: #cbd5e1; text-decoration: none; }
+        """)
+        self.btn_prev_avenant.clicked.connect(self._go_prev_avenant_page)
+        layout.addWidget(self.btn_prev_avenant)
+
+        self.btn_next_avenant = QPushButton("Suivant  ")
+        self.btn_next_avenant.setCursor(Qt.PointingHandCursor)
+        self.btn_next_avenant.setIcon(qta.icon('fa5s.chevron-right', color='#8b5cf6'))
+        self.btn_next_avenant.setIconSize(QSize(10, 10))
+        self.btn_next_avenant.setLayoutDirection(Qt.RightToLeft)
+        self.btn_next_avenant.setStyleSheet(self.btn_prev_avenant.styleSheet())
+        self.btn_next_avenant.clicked.connect(self._go_next_avenant_page)
+        layout.addWidget(self.btn_next_avenant)
+
+        return pagination
+
+    def _fill_avenant_row(self, row: int, a: dict):
+        """Remplit une ligne d'avenant"""
+        # 0. N° Avenant
+        num_item = QTableWidgetItem(a.get('numero_avenant', '-'))
+        num_item.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
+        num_item.setForeground(QColor("#8b5cf6"))
+        num_item.setData(Qt.UserRole, a)
+        self.table_avenants.setItem(row, 0, num_item)
+
+        # 1. Police
+        self.table_avenants.setItem(row, 1, QTableWidgetItem(a.get('numero_police', '-')))
+
+        # 2. Type
+        self.table_avenants.setItem(row, 2, QTableWidgetItem(a.get('type_avenant', '-')))
+
+        # 3. Date effet
+        self.table_avenants.setItem(row, 3, QTableWidgetItem(a.get('date_effet', '-')))
+
+        # 4. Prime avant
+        pa = float(a.get('prime_avant', 0) or 0)
+        pa_item = QTableWidgetItem(f"{pa:,.0f} FCFA".replace(",", " "))
+        pa_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.table_avenants.setItem(row, 4, pa_item)
+
+        # 5. Prime après + delta
+        pb = float(a.get('prime_apres', 0) or 0)
+        delta = float(a.get('delta_prime', 0) or 0)
+        sign = "+" if delta > 0 else ""
+        pb_item = QTableWidgetItem(
+            f"{pb:,.0f} FCFA ({sign}{delta:,.0f})".replace(",", " ")
+        )
+        pb_item.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
+        pb_item.setForeground(QColor("#dc2626" if delta > 0 else "#16a34a" if delta < 0 else "#0f172a"))
+        pb_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.table_avenants.setItem(row, 5, pb_item)
+
+        # 6. Statut (badge)
+        badge = self._avenant_status_badge(a.get('statut', 'BROUILLON'))
+        badge_container = QWidget()
+        bl = QHBoxLayout(badge_container)
+        bl.setContentsMargins(4, 6, 4, 6)
+        bl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        bl.addWidget(badge)
+        bl.addStretch()
+        self.table_avenants.setCellWidget(row, 6, badge_container)
+
+        # 7. Actions ⋯
+        btn = QPushButton()
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.setFixedSize(32, 28)
+        btn.setIcon(qta.icon('fa5s.ellipsis-h', color='#64748b'))
+        btn.setIconSize(QSize(14, 14))
+        btn.setStyleSheet("""
+            QPushButton {
+                background: transparent; border: 1px solid #e2e8f0; border-radius: 6px;
+            }
+            QPushButton:hover { background: #f1f5f9; border-color: #cbd5e1; }
+            QPushButton:pressed { background: #e2e8f0; }
+        """)
+        btn.clicked.connect(
+            lambda checked=False, av=a, b=btn: self._show_avenant_row_menu(av, b)
+        )
+        wrap = QWidget()
+        wl = QHBoxLayout(wrap)
+        wl.setContentsMargins(4, 6, 4, 6)
+        wl.setAlignment(Qt.AlignCenter)
+        wl.addWidget(btn)
+        self.table_avenants.setCellWidget(row, 7, wrap)
+
+    def _avenant_status_badge(self, statut: str) -> QLabel:
+        """Badge statut spécifique aux avenants"""
+        config = {
+            'BROUILLON': ("#e2e8f0", "#475569", "Brouillon"),
+            'VALIDE':    ("#dbeafe", "#1e40af", "Validé"),
+            'SIGNE':     ("#d1fae5", "#065f46", "Signé"),
+            'ANNULE':    ("#f1f5f9", "#64748b", "Annulé"),
+        }
+        bg, fg, label = config.get(statut, ("#e2e8f0", "#475569", statut))
+        badge = QLabel(f"  {label}  ")
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setStyleSheet(f"""
+            QLabel {{
+                background: {bg}; color: {fg};
+                border-radius: 11px; padding: 3px 8px;
+                font-size: 11px; font-weight: 600; border: none;
+            }}
+        """)
+        badge.setFixedHeight(22)
+        badge.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        return badge
+
+    # ═══════════════════════════════════════════════════════════
+    # AVENANTS — CHARGEMENT / FILTRES
+    # ═══════════════════════════════════════════════════════════
+
+    def load_avenants(self):
+        """Charge tous les avenants depuis le contrôleur"""
+        if not self.avenant_ctrl:
+            return
+        try:
+            self.avenants = self.avenant_ctrl.get_all_avenants(limit=500)
+            self._apply_avenant_filters()
+            self._update_avenant_stats()
+        except Exception as e:
+            print(f"❌ Erreur chargement avenants: {e}")
+            import traceback
+            traceback.print_exc()
+
+    def _on_avenant_search_changed(self, text: str):
+        self._av_current_page = 1
+        self._apply_avenant_filters()
+
+    def _on_avenant_filter_changed(self, text: str):
+        self._av_current_page = 1
+        self._apply_avenant_filters()
+
+    def _apply_avenant_filters(self):
+        """Applique recherche + filtres type/statut sur self.avenants"""
+        avs = list(getattr(self, 'avenants', []))
+
+        # Recherche
+        q = self.avenant_search.text().strip().lower() if hasattr(self, 'avenant_search') else ""
+        if q:
+            avs = [
+                a for a in avs
+                if q in str(a.get('numero_avenant', '')).lower()
+                or q in str(a.get('numero_police', '')).lower()
+                or q in str(a.get('motif', '')).lower()
+            ]
+
+        # Filtre type
+        type_filter = self.avenant_type_filter.currentText() if hasattr(self, 'avenant_type_filter') else "Tous types"
+        if type_filter and type_filter != "Tous types":
+            avs = [a for a in avs if a.get('type_avenant') == type_filter]
+
+        # Filtre statut
+        st_filter = self.avenant_status_filter.currentText() if hasattr(self, 'avenant_status_filter') else "Tous statuts"
+        if st_filter and st_filter != "Tous statuts":
+            avs = [a for a in avs if a.get('statut') == st_filter]
+
+        self.filtered_avenants = avs
+        self._av_total = len(avs)
+        self._render_avenant_page()
+
+    def _render_avenant_page(self):
+        start = (self._av_current_page - 1) * self._av_per_page
+        end = start + self._av_per_page
+        page = self.filtered_avenants[start:end]
+
+        self.table_avenants.setRowCount(len(page))
+        for i, a in enumerate(page):
+            self._fill_avenant_row(i, a)
+
+        if hasattr(self, 'lbl_pagination_avenant'):
+            if self._av_total > 0:
+                self.lbl_pagination_avenant.setText(
+                    f"{start + 1}-{min(end, self._av_total)} de {self._av_total:,}".replace(",", " ")
+                )
+            else:
+                self.lbl_pagination_avenant.setText("0-0 de 0")
+        if hasattr(self, 'btn_prev_avenant'):
+            self.btn_prev_avenant.setEnabled(self._av_current_page > 1)
+        if hasattr(self, 'btn_next_avenant'):
+            self.btn_next_avenant.setEnabled(end < self._av_total)
+
+    def _go_prev_avenant_page(self):
+        if self._av_current_page > 1:
+            self._av_current_page -= 1
+            self._render_avenant_page()
+
+    def _go_next_avenant_page(self):
+        if self._av_current_page * self._av_per_page < self._av_total:
+            self._av_current_page += 1
+            self._render_avenant_page()
+
+    def _update_avenant_stats(self):
+        """Met à jour la carte stat 'Avenants en cours' (si elle existe)"""
+        if not hasattr(self, 'card_avenants'):
+            return
+        en_cours = sum(
+            1 for a in self.avenants
+            if a.get('statut') in ('BROUILLON', 'VALIDE')
+        )
+        for lbl in self.card_avenants.findChildren(QLabel):
+            if lbl.objectName() == "stat_value":
+                lbl.setText(str(en_cours))
+                break
+
+    # ═══════════════════════════════════════════════════════════
+    # AVENANTS — SÉLECTION / ACTIONS
+    # ═══════════════════════════════════════════════════════════
+
+    def _get_selected_avenant(self) -> Optional[dict]:
+        row = self.table_avenants.currentRow()
+        if row < 0:
+            return None
+        item = self.table_avenants.item(row, 0)
+        if not item:
+            return None
+        return item.data(Qt.UserRole)
+
+    def _on_avenant_selection_changed(self):
+        """Active le bouton PDF selon la sélection"""
+        a = self._get_selected_avenant()
+        if hasattr(self, 'btn_pdf_avenant'):
+            self.btn_pdf_avenant.setEnabled(a is not None)
+
+    def _on_avenant_double_clicked(self, index):
+        row = index.row()
+        if row < 0:
+            return
+        item = self.table_avenants.item(row, 0)
+        if item:
+            a = item.data(Qt.UserRole)
+            if a:
+                self._show_avenant_detail(a)
+
+    def on_new_avenant(self):
+        """Ouvre le dialogue de création d'un avenant"""
+        # ✅ Vérification préalable
+        if self.avenant_ctrl is None:
+            QMessageBox.critical(
+                self, "Erreur",
+                "Le contrôleur des avenants n'est pas initialisé.\n\n"
+                "Vérifiez que l'application a bien chargé "
+                "AvenantController et qu'il est accessible via "
+                "controller.avenants ou controller.avenant_controller."
+            )
+            return
+
+        if self.contract_ctrl is None:
+            QMessageBox.critical(
+                self, "Erreur",
+                "Le contrôleur des contrats n'est pas initialisé."
+            )
+            return
+
+        try:
+            from addons.Automobiles.views.avenant_dialog import AvenantDialog
+            dialog = AvenantDialog(
+                avenant_controller=self.avenant_ctrl,
+                contract_controller=self.contract_ctrl,
+                user=self.user,
+                parent=self,
+                main_controller=self.controller,
+            )
+            if dialog.exec() == QDialog.Accepted:
+                self.load_avenants()
+                QMessageBox.information(self, "Succès", "Avenant créé avec succès")
+        except ImportError as e:
+            QMessageBox.critical(
+                self, "Erreur",
+                f"Le module AvenantDialog est introuvable :\n{e}"
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", f"Erreur inattendue :\n{e}")
+            import traceback
+            traceback.print_exc()
+
+    def _show_avenant_detail(self, a: dict):
+        """Ouvre le dialogue de détail de l'avenant"""
+        if not a:
+            return
+        try:
+            from addons.Automobiles.views.avenant_detail_dialog import (
+                AvenantDetailDialog,
+            )
+            dialog = AvenantDetailDialog(
+                avenant_controller=self.avenant_ctrl,
+                avenant_id=a.get('id'),
+                user=self.user,
+                parent=self,
+            )
+            dialog.exec()
+            # Recharger après fermeture (le statut a pu changer)
+            self.load_avenants()
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Erreur",
+                f"Impossible d'ouvrir le détail :\n{e}"
+            )
+            import traceback
+            traceback.print_exc()
+
+    def _valider_avenant(self, a: dict):
+        if not a:
+            return
+        reply = QMessageBox.question(
+            self, "Validation",
+            f"Valider l'avenant {a.get('numero_avenant')} ?",
+            QMessageBox.Yes | QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        if not self.avenant_ctrl:
+            return
+
+        try:
+            success, msg = self.avenant_ctrl.valider_avenant(a.get('id'))
+            if success:
+                QMessageBox.information(self, "Succès", msg or "Avenant validé")
+                self.load_avenants()
+            else:
+                QMessageBox.warning(self, "Erreur", msg)
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", str(e))
+
+    def _annuler_avenant(self, a: dict):
+        if not a:
+            return
+        reply = QMessageBox.question(
+            self, "Annulation",
+            f"Annuler l'avenant {a.get('numero_avenant')} ?",
+            QMessageBox.Yes | QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        if not self.avenant_ctrl:
+            return
+
+        try:
+            success, msg = self.avenant_ctrl.annuler_avenant(a.get('id'))
+            if success:
+                QMessageBox.information(self, "Succès", msg or "Avenant annulé")
+                self.load_avenants()
+            else:
+                QMessageBox.warning(self, "Erreur", msg)
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", str(e))
+
+    def _download_avenant_pdf(self, a: dict):
+        if not a or not self.avenant_ctrl:
+            return
+        ok, result = self.avenant_ctrl.generer_document_avenant(a.get('id'))
+        if ok:
+            from PySide6.QtGui import QDesktopServices
+            from PySide6.QtCore import QUrl
+            QDesktopServices.openUrl(QUrl.fromLocalFile(result))
+        else:
+            QMessageBox.critical(self, "Erreur", f"Échec : {result}")
+
+    def _show_avenant_context_menu(self, position):
+        row = self.table_avenants.rowAt(position.y())
+        if row < 0:
+            menu = QMenu(self)
+            menu.setStyleSheet(self._menu_style())
+            act = menu.addAction(
+                qta.icon('fa5s.sync-alt', color='#64748b'), "  Actualiser"
+            )
+            act.triggered.connect(self.load_avenants)
+            menu.exec(self.table_avenants.viewport().mapToGlobal(position))
+            return
+
+        item = self.table_avenants.item(row, 0)
+        if not item:
+            return
+        a = item.data(Qt.UserRole)
+        if not a:
+            return
+
+        self.table_avenants.selectRow(row)
+        self._show_avenant_row_menu(a, self.table_avenants.viewport().mapToGlobal(position))
+
+    def _show_avenant_row_menu(self, a: dict, anchor):
+        menu = QMenu(self)
+        menu.setStyleSheet(self._menu_style())
+
+        statut = a.get('statut', 'BROUILLON')
+
+        act_view = menu.addAction(
+            qta.icon('fa5s.eye', color='#64748b'), "  Voir les détails"
+        )
+        act_view.triggered.connect(lambda: self._show_avenant_detail(a))
+
+        if statut == 'BROUILLON':
+            act_valider = menu.addAction(
+                qta.icon('fa5s.check-circle', color='#22c55e'), "  Valider l'avenant"
+            )
+            act_valider.triggered.connect(lambda: self._valider_avenant(a))
+
+        if statut in ('BROUILLON', 'VALIDE'):
+            act_annuler = menu.addAction(
+                qta.icon('fa5s.ban', color='#ef4444'), "  Annuler l'avenant"
+            )
+            act_annuler.triggered.connect(lambda: self._annuler_avenant(a))
+
+        menu.addSeparator()
+
+        act_pdf = menu.addAction(
+            qta.icon('fa5s.file-pdf', color='#dc2626'), "  Télécharger le PDF"
+        )
+        act_pdf.triggered.connect(lambda: self._download_avenant_pdf(a))
+
+        if isinstance(anchor, QPushButton):
+            menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        else:
+            menu.exec(anchor)
+
+    # ═══════════════════════════════════════════════════════════
+    # SLOTS — RECHERCHE / FILTRE / PAGINATION
+    # ═══════════════════════════════════════════════════════════
+
+    def _on_search_changed(self, text: str):
+        """Recherche par N° police, souscripteur ou véhicule"""
+        self._current_page = 1
+        self._apply_filters()
+
+    def _on_filter_change(self, text: str):
+        """Filtre par statut (ACTIF, PROFORMAT, etc.)"""
+        self._current_page = 1
+        self._apply_filters()
+
+    def _apply_filters(self):
+        """Applique recherche + filtre statut sur self.contracts → self.filtered_contracts"""
+        contracts = list(getattr(self, 'contracts', []))
+
+        # Recherche texte
+        query = self.search_input.text().strip().lower() if hasattr(self, 'search_input') else ""
+        if query:
+            contracts = [
+                c for c in contracts
+                if query in str(c.get('numero_police', '')).lower()
+                or query in str(c.get('owner_name', '')).lower()
+                or query in str(c.get('vehicle_plate', '')).lower()
+            ]
+
+        # Filtre statut
+        status = self.status_filter.currentText() if hasattr(self, 'status_filter') else "Tous"
+        if status and status != "Tous":
+            contracts = [
+                c for c in contracts
+                if str(c.get('statut', '')).upper() == status.upper()
+            ]
+
+        self.filtered_contracts = contracts
+        self._total = len(contracts)
+        self._render_table_page()
+        self._update_expiring_table()
+
+    def _render_table_page(self):
+        """Affiche la page courante dans self.table"""
+        start = (self._current_page - 1) * self._per_page
+        end = start + self._per_page
+        page = self.filtered_contracts[start:end]
+
+        self.table.setRowCount(len(page))
+        for i, c in enumerate(page):
+            self._fill_contract_row(i, c)
+
+        # Mise à jour de la pagination
+        if hasattr(self, 'lbl_pagination'):
+            if self._total > 0:
+                self.lbl_pagination.setText(
+                    f"{start + 1}-{min(end, self._total)} de {self._total:,}".replace(",", " ")
+                )
+            else:
+                self.lbl_pagination.setText("0-0 de 0")
+        if hasattr(self, 'btn_prev'):
+            self.btn_prev.setEnabled(self._current_page > 1)
+        if hasattr(self, 'btn_next'):
+            self.btn_next.setEnabled(end < self._total)
+
+    # ═══════════════════════════════════════════════════════════
+    # SLOTS — PAGINATION
+    # ═══════════════════════════════════════════════════════════
+
+    def _go_prev_page(self):
+        if self._current_page > 1:
+            self._current_page -= 1
+            self._render_table_page()
+
+    def _go_next_page(self):
+        if self._current_page * self._per_page < self._total:
+            self._current_page += 1
+            self._render_table_page()
+
+    def _update_expiring_table(self):
+        """Remplit l'onglet Échéances avec les contrats < 30 jours"""
+        if not hasattr(self, 'expiring_table'):
+            return
+
+        today = datetime.now().date()
+        rows = []
+        for c in self.filtered_contracts:
+            date_fin = c.get('date_fin')
+            if not date_fin or date_fin == '-':
+                continue
+            try:
+                end = datetime.strptime(date_fin, "%d/%m/%Y").date()
+                delta = (end - today).days
+                if 0 <= delta <= 30:
+                    rows.append((c, delta))
+            except (ValueError, TypeError):
+                continue
+
+        rows.sort(key=lambda x: x[1])
+
+        self.expiring_table.setRowCount(len(rows))
+        for i, (c, delta) in enumerate(rows):
+            self.expiring_table.setItem(
+                i, 0, QTableWidgetItem(c.get('numero_police', '-'))
+            )
+            self.expiring_table.setItem(
+                i, 1, QTableWidgetItem(c.get('owner_name', '-'))
+            )
+            self.expiring_table.setItem(
+                i, 2, QTableWidgetItem(c.get('date_fin', '-'))
+            )
+            days_item = QTableWidgetItem(f"{delta} jours")
+            if delta <= 7:
+                days_item.setForeground(QColor("#dc2626"))
+            elif delta <= 15:
+                days_item.setForeground(QColor("#ea580c"))
+            self.expiring_table.setItem(i, 3, days_item)
+
+            btn = QPushButton()
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setFixedSize(32, 28)
+            btn.setIcon(qta.icon('fa5s.redo', color='#16a34a'))
+            btn.setIconSize(QSize(14, 14))
+            btn.setToolTip("Renouveler")
             btn.setStyleSheet("""
                 QPushButton {
-                    border: none;
-                    border-radius: 15px;
-                    background: transparent;
-                }
-                QPushButton:hover {
-                    background: #e2e8f0;
-                }
-            """)
-            btn.clicked.connect(lambda checked, c=contract, cb=callback: cb(c))
-            layout.addWidget(btn)
-        
-        return widget
-    
-    # ============================================================
-    # MISE À JOUR DES STATISTIQUES
-    # ============================================================
-    
-    def update_stats(self):
-        """Met à jour les statistiques"""
-        total = len(self.contracts_summary)
-        active = sum(1 for c in self.contracts_summary if c.get('statut') == 'ACTIF')
-        
-        today = datetime.now().date()
-        expiring = 0
-        expired = 0
-        
-        for c in self.contracts_summary:
-            date_fin = c.get('date_fin')
-            if date_fin and date_fin != '-':
-                try:
-                    end_date = datetime.strptime(date_fin, "%d/%m/%Y").date()
-                    days_left = (end_date - today).days
-                    if 0 <= days_left <= 30:
-                        expiring += 1
-                    elif days_left < 0:
-                        expired += 1
-                except:
-                    pass
-        
-        # CA mensuel
-        total_premium = sum(c.get('prime_totale_ttc', 0) for c in self.contracts_summary)
-        monthly_revenue = total_premium / 12 if total > 0 else 0
-        
-        # Taux d'activation
-        activation_rate = (active / total * 100) if total > 0 else 0
-        
-        # Taux de recouvrement
-        total_paid = sum(c.get('montant_paye', 0) for c in self.contracts_summary)
-        recovery_rate = (total_paid / total_premium * 100) if total_premium > 0 else 0
-        
-        self.stats_labels["total"].setText(str(total))
-        self.stats_labels["active"].setText(str(active))
-        self.stats_labels["expiring"].setText(str(expiring))
-        self.stats_labels["expired"].setText(str(expired))
-        self.stats_labels["revenue"].setText(f"XAF {monthly_revenue:,.0f}".replace(",", " "))
-        
-        # Mettre à jour les stats de l'onglet Statistiques
-        if hasattr(self, 'stats_tab_labels'):
-            self.stats_tab_labels.get("📊 Taux d'activation", QLabel()).setText(f"{activation_rate:.1f}%")
-            self.stats_tab_labels.get("📈 Taux de recouvrement", QLabel()).setText(f"{recovery_rate:.1f}%")
-            self.stats_tab_labels.get("🔄 Taux de renouvellement", QLabel()).setText("0%")
-            self.stats_tab_labels.get("📉 Taux de résiliation", QLabel()).setText("0%")
-    
-    def update_expiring_table(self):
-        """Met à jour le tableau des échéances"""
-        today = datetime.now().date()
-        expiring_contracts = []
-        
-        for contract in self.contracts_summary:
-            date_fin = contract.get('date_fin')
-            if date_fin and date_fin != '-':
-                try:
-                    end_date = datetime.strptime(date_fin, "%d/%m/%Y").date()
-                    days_left = (end_date - today).days
-                    if 0 <= days_left <= 30:
-                        expiring_contracts.append((contract, days_left))
-                except:
-                    pass
-        
-        expiring_contracts.sort(key=lambda x: x[1])
-        
-        self.expiring_table.setRowCount(len(expiring_contracts))
-        
-        for row, (contract, days_left) in enumerate(expiring_contracts):
-            police = contract.get('numero_police', '-')
-            self.expiring_table.setItem(row, 0, QTableWidgetItem(str(police)))
-            
-            owner_name = contract.get('owner_name', '-')
-            self.expiring_table.setItem(row, 1, QTableWidgetItem(str(owner_name)))
-            
-            date_fin = contract.get('date_fin', '-')
-            self.expiring_table.setItem(row, 2, QTableWidgetItem(str(date_fin)))
-            
-            days_item = QTableWidgetItem(f"{days_left} jours")
-            if days_left <= 7:
-                days_item.setForeground(QColor(Colors.DANGER))
-            elif days_left <= 15:
-                days_item.setForeground(QColor(Colors.WARNING))
-            self.expiring_table.setItem(row, 3, days_item)
-            
-            prime = contract.get('prime_totale_ttc', 0)
-            self.expiring_table.setItem(row, 4, QTableWidgetItem(f"XAF {prime:,.0f}".replace(",", " ")))
-            
-            renew_btn = QPushButton("Renouveler")
-            renew_btn.setFixedWidth(100)
-            renew_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.PRIMARY};
-                    color: white;
+                    background: transparent; border: 1px solid #e2e8f0;
                     border-radius: 6px;
-                    padding: 4px 8px;
-                }}
+                }
+                QPushButton:hover { background: #f1f5f9; border-color: #cbd5e1; }
             """)
-            renew_btn.clicked.connect(lambda checked, c=contract: self.on_renew_contract(c))
-            self.expiring_table.setCellWidget(row, 5, renew_btn)
-    
-    def update_payments_table(self):
-        """Met à jour le tableau des paiements"""
-        # Données simulées pour l'instant
-        payments = [
-            ("15/06/2026", "Carte bancaire", "150 000 XAF", "PAY-001", "✅ Payé"),
-            ("15/05/2026", "Virement", "150 000 XAF", "PAY-002", "✅ Payé"),
-            ("15/04/2026", "Espèces", "150 000 XAF", "PAY-003", "⏳ En attente"),
-        ]
-        
-        self.payments_table.setRowCount(len(payments))
-        for row, payment in enumerate(payments):
-            for col, value in enumerate(payment):
-                item = QTableWidgetItem(value)
-                if "✅" in value:
-                    item.setForeground(QColor(Colors.SUCCESS))
-                elif "⏳" in value:
-                    item.setForeground(QColor(Colors.WARNING))
-                self.payments_table.setItem(row, col, item)
-    
-    # ============================================================
-    # GESTION DE LA SÉLECTION
-    # ============================================================
-    
-    def on_contract_selected(self, index):
-        """Affiche les détails du contrat sélectionné"""
-        row = index.row()
-        if row < len(self.filtered_contracts):
-            self.selected_contract = self.filtered_contracts[row]
-            self.show_contract_details(self.selected_contract)
-            
-            # Mettre à jour le compteur de sélection
-            self.update_selection_count()
-    
-    def show_contract_details(self, contract):
-        """Affiche les détails d'un contrat"""
-        self.details_panel.setVisible(True)
-        
-        date_fin = contract.get('date_fin', '-')
-        jours_restants = "-"
-        if date_fin and date_fin != '-':
-            try:
-                end_date = datetime.strptime(date_fin, "%d/%m/%Y").date()
-                days = (end_date - datetime.now().date()).days
-                jours_restants = f"{days} jours" if days >= 0 else "Expiré"
-            except:
-                pass
-        
-        details = {
-            'police': contract.get('numero_police', '-'),
-            'souscripteur': contract.get('owner_name', '-'),
-            'vehicule': contract.get('vehicle_plate', '-'),
-            'compagnie': contract.get('company_name', '-'),
-            'type': contract.get('type_contrat', '-'),
-            'date_debut': contract.get('date_debut', '-'),
-            'date_fin': contract.get('date_fin', '-'),
-            'prime': f"XAF {contract.get('prime_totale_ttc', 0):,.0f}".replace(",", " "),
-            'statut_paiement': contract.get('statut_paiement_label', '-'),
-            'jours_restants': jours_restants,
-            'notes': contract.get('notes', '-')
-        }
-        
-        for key, value in details.items():
-            if key in self.detail_labels:
-                self.detail_labels[key].setText(str(value))
-    
-    def on_select_all(self, state):
-        """Sélectionne/désélectionne tous les contrats"""
-        for row in range(self.table.rowCount()):
-            item = self.table.item(row, 0)
-            if item:
-                item.setCheckState(Qt.Checked if state == Qt.Checked else Qt.Unchecked)
-        self.update_selection_count()
-    
-    def update_selection_count(self):
-        """Met à jour le compteur de sélection"""
-        count = 0
-        for row in range(self.table.rowCount()):
-            item = self.table.item(row, 0)
-            if item and item.checkState() == Qt.Checked:
-                count += 1
-        self.selection_label.setText(f"{count} contrat(s) sélectionné(s)")
-    
-    # ============================================================
-    # ACTIONS
-    # ============================================================
-    
-    def on_new_contract(self):
-        """Crée un nouveau contrat"""
-        dialog = ContractDialog(self.controller, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            data = dialog.get_contract_data()
-            try:
-                if self.contract_ctrl and hasattr(self.contract_ctrl, 'create_contract'):
-                    success, contract, message = self.contract_ctrl.create_contract(data, 1)
-                    if success:
-                        self.load_data()
-                        QMessageBox.information(self, "Succès", "✅ Contrat créé avec succès")
-                    else:
-                        QMessageBox.critical(self, "Erreur", f"❌ {message}")
-            except Exception as e:
-                QMessageBox.critical(self, "Erreur", f"❌ Erreur: {str(e)}")
-    
-    def on_edit_contract(self, contract):
-        """Modifie un contrat"""
-        if contract and contract.get('id'):
-            dialog = ContractDialog(self.controller, contract['id'], self)
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                self.load_data()
-                QMessageBox.information(self, "Succès", "✅ Contrat modifié")
-    
-    def on_view_contract(self, contract):
-        """Affiche les détails d'un contrat"""
-        self.show_contract_details(contract)
-        QMessageBox.information(self, "Détails du contrat", 
-            f"📄 Contrat: {contract.get('numero_police', '-')}\n"
-            f"👤 Souscripteur: {contract.get('owner_name', '-')}\n"
-            f"🚗 Véhicule: {contract.get('vehicle_plate', '-')}\n"
-            f"💰 Prime: XAF {contract.get('prime_totale_ttc', 0):,.0f}\n"
-            f"📅 Début: {contract.get('date_debut', '-')}\n"
-            f"📅 Fin: {contract.get('date_fin', '-')}\n"
-            f"📌 Statut: {contract.get('statut_label', '-')}"
-        )
-    
-    def on_delete_contract(self, contract):
-        """Supprime un contrat"""
-        police = contract.get('numero_police', '-')
-        reply = QMessageBox.question(
-            self,
-            "Confirmation",
-            f"Êtes-vous sûr de vouloir supprimer le contrat {police} ?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
-        
-        if reply == QMessageBox.StandardButton.Yes:
-            if self.contract_ctrl and hasattr(self.contract_ctrl, 'delete_contract'):
-                success, message = self.contract_ctrl.delete_contract(contract['id'], 1)
-                if success:
-                    QMessageBox.information(self, "Succès", "✅ Contrat supprimé")
-                    self.load_data()
-                else:
-                    QMessageBox.critical(self, "Erreur", f"❌ {message}")
-    
-    def on_renew_contract(self, contract):
-        """Renouvelle un contrat"""
-        police = contract.get('numero_police', '-')
-        reply = QMessageBox.question(
-            self,
-            "Renouvellement",
-            f"Voulez-vous renouveler le contrat {police} pour un an ?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
-        
-        if reply == QMessageBox.StandardButton.Yes:
-            try:
-                # Calculer les nouvelles dates
-                debut = datetime.now().date()
-                fin = debut + timedelta(days=365)
-                
-                # Mettre à jour le contrat
-                if self.contract_ctrl and hasattr(self.contract_ctrl, 'update_contract'):
-                    success, message = self.contract_ctrl.update_contract(
-                        contract['id'],
-                        {
-                            'date_debut': debut,
-                            'date_fin': fin,
-                            'statut': 'ACTIF'
-                        },
-                        1
-                    )
-                    if success:
-                        self.load_data()
-                        QMessageBox.information(self, "Succès", f"✅ Contrat {police} renouvelé jusqu'au {fin.strftime('%d/%m/%Y')}")
-                    else:
-                        QMessageBox.critical(self, "Erreur", f"❌ {message}")
-            except Exception as e:
-                QMessageBox.critical(self, "Erreur", f"❌ Erreur: {str(e)}")
-    
-    def on_generate_pdf(self, contract):
-        """Génère un PDF du contrat"""
-        police = contract.get('numero_police', '-')
-        QMessageBox.information(self, "PDF", f"📄 Génération du PDF pour {police}")
-    
-    def on_quick_action(self, index):
-        """Gère les actions rapides"""
-        action = self.quick_actions.currentText()
-        if action == "Actions rapides":
-            return
-        
-        if action == "📋 Dupliquer le contrat":
-            self.on_duplicate_contract()
-        elif action == "📤 Exporter en CSV":
-            self.on_export_csv()
-        elif action == "📊 Générer un rapport":
-            self.on_generate_report()
-        elif action == "📧 Envoyer par email":
-            self.on_send_email()
-        
-        self.quick_actions.setCurrentIndex(0)
-    
-    def on_duplicate_contract(self):
-        """Duplique le contrat sélectionné"""
-        if not self.selected_contract:
-            QMessageBox.warning(self, "Aucune sélection", "Veuillez sélectionner un contrat à dupliquer")
-            return
-        
-        # Créer une copie du contrat
-        try:
-            data = self.selected_contract.copy()
-            data.pop('id', None)
-            data['numero_police'] = None  # Auto-généré
-            
-            if self.contract_ctrl and hasattr(self.contract_ctrl, 'create_contract'):
-                success, contract, message = self.contract_ctrl.create_contract(data, 1)
-                if success:
-                    self.load_data()
-                    QMessageBox.information(self, "Succès", "✅ Contrat dupliqué avec succès")
-                else:
-                    QMessageBox.critical(self, "Erreur", f"❌ {message}")
-        except Exception as e:
-            QMessageBox.critical(self, "Erreur", f"❌ Erreur: {str(e)}")
-    
-    def on_export_csv(self):
-        """Exporte les données en CSV"""
-        try:
-            from PySide6.QtWidgets import QFileDialog
-            
-            path, _ = QFileDialog.getSaveFileName(
-                self, "Exporter les contrats", f"contrats_{datetime.now().strftime('%Y%m%d')}.csv", "CSV (*.csv)"
+            btn.clicked.connect(
+                lambda checked=False, contract=c: self.on_renew_contract(contract)
             )
-            
-            if path:
-                with open(path, 'w', newline='', encoding='utf-8-sig') as f:
-                    writer = csv.writer(f)
-                    writer.writerow(["Police", "Souscripteur", "Véhicule", "Début", "Fin", "Prime TTC", "Statut", "Paiement"])
-                    for contract in self.contracts_summary:
-                        writer.writerow([
-                            contract.get('numero_police', ''),
-                            contract.get('owner_name', ''),
-                            contract.get('vehicle_plate', ''),
-                            contract.get('date_debut', ''),
-                            contract.get('date_fin', ''),
-                            contract.get('prime_totale_ttc', 0),
-                            contract.get('statut_label', ''),
-                            contract.get('statut_paiement_label', '')
-                        ])
-                QMessageBox.information(self, "Succès", f"✅ {len(self.contracts_summary)} contrats exportés")
-        except Exception as e:
-            QMessageBox.critical(self, "Erreur", f"❌ Erreur: {str(e)}")
-    
-    def on_generate_report(self):
-        """Génère un rapport"""
-        total = len(self.contracts_summary)
-        active = sum(1 for c in self.contracts_summary if c.get('statut') == 'ACTIF')
-        total_premium = sum(c.get('prime_totale_ttc', 0) for c in self.contracts_summary)
-        
-        report = f"""
-        📊 RAPPORT DES CONTRATS
-        {'='*40}
-        Date: {datetime.now().strftime('%d/%m/%Y %H:%M')}
-        
-        📋 RÉSUMÉ
-        {'-'*40}
-        Total contrats: {total}
-        Contrats actifs: {active}
-        Taux d'activation: {(active/total*100):.1f}%
-        
-        💰 FINANCES
-        {'-'*40}
-        Prime totale: XAF {total_premium:,.0f}
-        Prime mensuelle moyenne: XAF {total_premium/12:,.0f}
-        """
-        
-        QMessageBox.information(self, "Rapport", report)
-    
-    def on_send_email(self):
-        """Envoie par email"""
-        if not self.selected_contract:
-            QMessageBox.warning(self, "Aucune sélection", "Veuillez sélectionner un contrat")
-            return
-        
-        QMessageBox.information(self, "Email", f"📧 Envoi du contrat {self.selected_contract.get('numero_police', '-')} par email")
-    
-    def on_search(self, text):
-        """Recherche de contrats"""
-        if not text:
-            self.filtered_contracts = self.contracts_summary.copy()
-        else:
-            text_lower = text.lower()
-            self.filtered_contracts = [
-                c for c in self.contracts_summary
-                if text_lower in c.get('numero_police', '').lower() or
-                   text_lower in c.get('owner_name', '').lower()
-            ]
-        self.refresh_table()
-    
-    def on_filter_change(self):
-        """Filtre par statut"""
-        status = self.status_filter.currentText()
-        if status == "Tous":
-            self.filtered_contracts = self.contracts_summary.copy()
-        else:
-            self.filtered_contracts = [
-                c for c in self.contracts_summary
-                if c.get('statut', '') == status
-            ]
-        self.refresh_table()
-    
-    def on_contract_double_clicked(self, index):
-        """Double-clic sur un contrat"""
-        row = index.row()
-        if row < len(self.filtered_contracts):
-            contract = self.filtered_contracts[row]
-            self.on_view_contract(contract)
-    
-    def refresh_data(self):
-        """Rafraîchit les données"""
-        self.load_data()
+            wrap = QWidget()
+            wl = QHBoxLayout(wrap)
+            wl.setContentsMargins(4, 6, 4, 6)
+            wl.setAlignment(Qt.AlignCenter)
+            wl.addWidget(btn)
+            self.expiring_table.setCellWidget(i, 4, wrap)
 
+    # ═══════════════════════════════════════════════════════════
+    # SLOTS — SÉLECTION & DOUBLE-CLIC
+    # ═══════════════════════════════════════════════════════════
+
+    def _on_selection_changed(self):
+        """Active/désactive les boutons d'action selon la ligne sélectionnée"""
+        row = self.table.currentRow()
+        if row < 0:
+            self._set_action_buttons_enabled(False, False, False, False, False)
+            return
+
+        item = self.table.item(row, 0)
+        if not item:
+            return
+        c = item.data(Qt.UserRole)
+        if not c:
+            return
+
+        statut = str(c.get('statut', '')).upper()
+        est_actif = statut == 'ACTIF'
+        est_expirant = self._is_expiring(c)
+
+        self._set_action_buttons_enabled(
+            view=True,
+            edit=(est_actif or statut == 'PROFORMAT'),
+            renew=(est_expirant or statut == 'EXPIRE'),
+            cancel=est_actif,
+            pdf=True,
+        )
+
+    def _set_action_buttons_enabled(self, view, edit, renew, cancel, pdf):
+        """Helper : active/désactive les 5 boutons du bas"""
+        if hasattr(self, 'btn_view'):
+            self.btn_view.setEnabled(view)
+        if hasattr(self, 'btn_edit'):
+            self.btn_edit.setEnabled(edit)
+        if hasattr(self, 'btn_renew'):
+            self.btn_renew.setEnabled(renew)
+        if hasattr(self, 'btn_cancel'):
+            self.btn_cancel.setEnabled(cancel)
+        if hasattr(self, 'btn_pdf'):
+            self.btn_pdf.setEnabled(pdf)
+
+    def _on_double_clicked(self, index):
+        """Double-clic → ouvre le détail"""
+        row = index.row()
+        if row < 0:
+            return
+        item = self.table.item(row, 0)
+        if not item:
+            return
+        c = item.data(Qt.UserRole)
+        if c:
+            self.on_view_contract(c)
+
+    def _is_expiring(self, c: dict) -> bool:
+        """Vrai si le contrat expire dans les 30 prochains jours"""
+        date_fin = c.get('date_fin')
+        if not date_fin or date_fin == '-':
+            return False
+        try:
+            end = datetime.strptime(date_fin, "%d/%m/%Y").date()
+            delta = (end - datetime.now().date()).days
+            return 0 <= delta <= 30
+        except (ValueError, TypeError):
+            return False
+
+    # ═══════════════════════════════════════════════════════════
+    # SLOTS — MENU CONTEXTUEL TABLEAU
+    # ═══════════════════════════════════════════════════════════
+
+    def _show_context_menu(self, position):
+        """Clic-droit sur le tableau → menu contextuel complet"""
+        row = self.table.rowAt(position.y())
+        if row < 0:
+            menu = QMenu(self)
+            menu.setStyleSheet(self._menu_style())
+            act = menu.addAction(
+                qta.icon('fa5s.sync-alt', color='#64748b'), "  Actualiser"
+            )
+            act.triggered.connect(self.load_data)
+            menu.exec(self.table.viewport().mapToGlobal(position))
+            return
+
+        item = self.table.item(row, 0)
+        if not item:
+            return
+        c = item.data(Qt.UserRole)
+        if not c:
+            return
+
+        self.table.selectRow(row)
+        self._show_row_actions_menu(c, self.table.viewport().mapToGlobal(position))
+
+    # ═══════════════════════════════════════════════════════════════════
+    # SLOTS — RECHERCHE / FILTRE / PAGINATION
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _on_search_changed(self, text: str):
+        """Recherche par N° police, souscripteur ou véhicule"""
+        self._current_page = 1
+        self._apply_filters()
+
+    def _on_filter_change(self, text: str):
+        """Filtre par statut"""
+        self._current_page = 1
+        self._apply_filters()
+
+    def _apply_filters(self):
+        """Applique recherche + filtre statut sur self.contracts"""
+        contracts = list(getattr(self, 'contracts', []))
+
+        # Recherche texte
+        query = self.search_input.text().strip().lower() if hasattr(self, 'search_input') else ""
+        if query:
+            contracts = [
+                c for c in contracts
+                if query in str(c.get('numero_police', '')).lower()
+                or query in str(c.get('owner_name', '')).lower()
+                or query in str(c.get('vehicle_plate', '')).lower()
+            ]
+
+        # Filtre statut
+        status = self.status_filter.currentText() if hasattr(self, 'status_filter') else "Tous"
+        if status and status != "Tous":
+            contracts = [
+                c for c in contracts
+                if str(c.get('statut', '')).upper() == status.upper()
+            ]
+
+        self.filtered_contracts = contracts
+        self._total = len(contracts)
+        self._render_table_page()
+        self._update_expiring_table()
+
+    def _render_table_page(self):
+        """Affiche la page courante dans self.table"""
+        start = (self._current_page - 1) * self._per_page
+        end = start + self._per_page
+        page = self.filtered_contracts[start:end]
+
+        self.table.setRowCount(len(page))
+        for i, c in enumerate(page):
+            self._fill_contract_row(i, c)
+
+        if hasattr(self, 'lbl_pagination'):
+            if self._total > 0:
+                self.lbl_pagination.setText(
+                    f"{start + 1}-{min(end, self._total)} de {self._total:,}".replace(",", " ")
+                )
+            else:
+                self.lbl_pagination.setText("0-0 de 0")
+        if hasattr(self, 'btn_prev'):
+            self.btn_prev.setEnabled(self._current_page > 1)
+        if hasattr(self, 'btn_next'):
+            self.btn_next.setEnabled(end < self._total)
+
+    def _go_prev_page(self):
+        if self._current_page > 1:
+            self._current_page -= 1
+            self._render_table_page()
+
+    def _go_next_page(self):
+        if self._current_page * self._per_page < self._total:
+            self._current_page += 1
+            self._render_table_page()
+
+    def _build_pagination(self):
+        """Barre de pagination sous le tableau"""
+        pagination = QFrame()
+        pagination.setStyleSheet("""
+            QFrame {
+                background: transparent; border: none; border-top: 1px solid #f1f5f9;
+            }
+        """)
+        layout = QHBoxLayout(pagination)
+        layout.setContentsMargins(20, 12, 20, 12)
+        layout.setSpacing(10)
+        layout.addStretch()
+
+        self.lbl_pagination = QLabel("0-0 de 0")
+        self.lbl_pagination.setStyleSheet("color: #64748b; font-size: 12px; background: transparent;")
+        layout.addWidget(self.lbl_pagination)
+
+        self.btn_prev = QPushButton("  Précédent")
+        self.btn_prev.setCursor(Qt.PointingHandCursor)
+        self.btn_prev.setIcon(qta.icon('fa5s.chevron-left', color='#3b82f6'))
+        self.btn_prev.setIconSize(QSize(10, 10))
+        self.btn_prev.setStyleSheet("""
+            QPushButton {
+                background: transparent; border: none; color: #3b82f6;
+                font-size: 12px; font-weight: 600; padding: 4px 8px; text-align: left;
+            }
+            QPushButton:hover { color: #1d4ed8; text-decoration: underline; }
+            QPushButton:disabled { color: #cbd5e1; text-decoration: none; }
+        """)
+        self.btn_prev.clicked.connect(self._go_prev_page)
+        layout.addWidget(self.btn_prev)
+
+        self.btn_next = QPushButton("Suivant  ")
+        self.btn_next.setCursor(Qt.PointingHandCursor)
+        self.btn_next.setIcon(qta.icon('fa5s.chevron-right', color='#3b82f6'))
+        self.btn_next.setIconSize(QSize(10, 10))
+        self.btn_next.setLayoutDirection(Qt.RightToLeft)
+        self.btn_next.setStyleSheet("""
+            QPushButton {
+                background: transparent; border: none; color: #3b82f6;
+                font-size: 12px; font-weight: 600; padding: 4px 8px; text-align: left;
+            }
+            QPushButton:hover { color: #1d4ed8; text-decoration: underline; }
+            QPushButton:disabled { color: #cbd5e1; text-decoration: none; }
+        """)
+        self.btn_next.clicked.connect(self._go_next_page)
+        layout.addWidget(self.btn_next)
+
+        return pagination
+
+    # ═══════════════════════════════════════════════════════════════════
+    # SLOTS — SÉLECTION / DOUBLE-CLIC
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _on_selection_changed(self):
+        """Active/désactive les boutons d'action selon la ligne sélectionnée"""
+        row = self.table.currentRow()
+        if row < 0:
+            self._set_action_buttons_enabled(False, False, False, False, False)
+            return
+
+        item = self.table.item(row, 0)
+        if not item:
+            return
+        c = item.data(Qt.UserRole)
+        if not c:
+            return
+
+        statut = str(c.get('statut', '')).upper()
+        est_actif = statut == 'ACTIF'
+        est_expirant = self._is_expiring(c)
+
+        self._set_action_buttons_enabled(
+            view=True,
+            edit=(est_actif or statut == 'PROFORMAT'),
+            renew=(est_expirant or statut == 'EXPIRE'),
+            cancel=est_actif,
+            pdf=True,
+        )
+
+    def _set_action_buttons_enabled(self, view, edit, renew, cancel, pdf):
+        """Helper : active/désactive les boutons d'action du bas"""
+        if hasattr(self, 'btn_view'):
+            self.btn_view.setEnabled(view)
+        if hasattr(self, 'btn_edit'):
+            self.btn_edit.setEnabled(edit)
+        if hasattr(self, 'btn_renew'):
+            self.btn_renew.setEnabled(renew)
+        if hasattr(self, 'btn_cancel'):
+            self.btn_cancel.setEnabled(cancel)
+        if hasattr(self, 'btn_pdf'):
+            self.btn_pdf.setEnabled(pdf)
+
+    def _on_double_clicked(self, index):
+        """Double-clic → ouvre le détail"""
+        row = index.row()
+        if row < 0:
+            return
+        item = self.table.item(row, 0)
+        if not item:
+            return
+        c = item.data(Qt.UserRole)
+        if c:
+            self.on_view_contract(c)
+
+    def _is_expiring(self, c: dict) -> bool:
+        """Vrai si le contrat expire dans les 30 prochains jours"""
+        date_fin = c.get('date_fin')
+        if not date_fin or date_fin == '-':
+            return False
+        try:
+            end = datetime.strptime(date_fin, "%d/%m/%Y").date()
+            delta = (end - datetime.now().date()).days
+            return 0 <= delta <= 30
+        except (ValueError, TypeError):
+            return False
+
+    # ═══════════════════════════════════════════════════════════════════
+    # MENU CONTEXTUEL
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _menu_style(self) -> str:
+        return """
+            QMenu {
+                background: white; border: 1px solid #e2e8f0; border-radius: 10px;
+                padding: 6px; min-width: 230px;
+            }
+            QMenu::item {
+                padding: 8px 16px; border-radius: 6px;
+                font-size: 12px; color: #1e293b;
+            }
+            QMenu::item:selected { background: #eff6ff; color: #2563eb; }
+            QMenu::item:disabled { color: #94a3b8; }
+            QMenu::separator { height: 1px; background: #f1f5f9; margin: 4px 8px; }
+        """
+
+    def _show_context_menu(self, position):
+        """Clic-droit sur le tableau → menu contextuel"""
+        row = self.table.rowAt(position.y())
+        if row < 0:
+            menu = QMenu(self)
+            menu.setStyleSheet(self._menu_style())
+            act = menu.addAction(
+                qta.icon('fa5s.sync-alt', color='#64748b'), "  Actualiser"
+            )
+            act.triggered.connect(self.load_data)
+            menu.exec(self.table.viewport().mapToGlobal(position))
+            return
+
+        item = self.table.item(row, 0)
+        if not item:
+            return
+        c = item.data(Qt.UserRole)
+        if not c:
+            return
+
+        self.table.selectRow(row)
+        self._show_row_actions_menu(c, self.table.viewport().mapToGlobal(position))
+
+    def _show_row_actions_menu(self, c: dict, anchor):
+        """
+        Menu ⋯ / clic-droit.
+        anchor: QPushButton (menu ancré sous le bouton) ou QPoint (clic-droit)
+        """
+        menu = QMenu(self)
+        menu.setStyleSheet(self._menu_style())
+
+        act_view = menu.addAction(
+            qta.icon('fa5s.eye', color='#64748b'), "  Voir les détails"
+        )
+        act_view.triggered.connect(lambda: self.on_view_contract(c))
+
+        act_edit = menu.addAction(
+            qta.icon('fa5s.edit', color='#f59e0b'), "  Modifier"
+        )
+        act_edit.triggered.connect(lambda: self.on_edit_contract(c))
+
+        if self._is_expiring(c) or str(c.get('statut', '')).upper() == 'EXPIRE':
+            act_renew = menu.addAction(
+                qta.icon('fa5s.redo', color='#22c55e'), "  Renouveler"
+            )
+            act_renew.triggered.connect(lambda: self.on_renew_contract(c))
+
+        menu.addSeparator()
+
+        act_pdf = menu.addAction(
+            qta.icon('fa5s.file-pdf', color='#dc2626'), "  Télécharger la police"
+        )
+        act_pdf.triggered.connect(lambda: self._download_contract_pdf(c))
+
+        act_pay = menu.addAction(
+            qta.icon('fa5s.money-bill-wave', color='#2563eb'), "  Enregistrer un paiement"
+        )
+        act_pay.triggered.connect(lambda: self._record_payment(c))
+
+        menu.addSeparator()
+
+        act_cancel = menu.addAction(
+            qta.icon('fa5s.ban', color='#ef4444'), "  Résilier le contrat"
+        )
+        act_cancel.triggered.connect(lambda: self.on_delete_contract(c))
+
+        act_copy = menu.addAction(
+            qta.icon('fa5s.copy', color='#64748b'), "  Copier le N° de police"
+        )
+        act_copy.triggered.connect(
+            lambda: self._copy_to_clipboard(c.get('numero_police', ''))
+        )
+
+        if isinstance(anchor, QPushButton):
+            menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        else:
+            menu.exec(anchor)
+
+    # ═══════════════════════════════════════════════════════════════════
+    # ACTIONS — BOUTONS DU BAS
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _get_selected_contract(self) -> Optional[dict]:
+        """Retourne le contrat sélectionné dans le tableau, ou None"""
+        row = self.table.currentRow()
+        if row < 0:
+            return None
+        item = self.table.item(row, 0)
+        if not item:
+            return None
+        return item.data(Qt.UserRole)
+
+    def _view_selected(self):
+        c = self._get_selected_contract()
+        if c:
+            self.on_view_contract(c)
+
+    def _edit_selected(self):
+        c = self._get_selected_contract()
+        if c:
+            self.on_edit_contract(c)
+
+    def _renew_selected(self):
+        c = self._get_selected_contract()
+        if c:
+            self.on_renew_contract(c)
+
+    def _cancel_selected(self):
+        c = self._get_selected_contract()
+        if c:
+            self.on_delete_contract(c)
+
+    def _download_selected_pdf(self):
+        c = self._get_selected_contract()
+        if c:
+            self._download_contract_pdf(c)
+
+    # ═══════════════════════════════════════════════════════════════════
+    # ACTIONS MÉTIER
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _download_contract_pdf(self, c: dict):
+        """Génère le PDF de la police d'assurance"""
+        police = c.get('numero_police', 'N/A')
+        contract_id = c.get('id')
+
+        # Essayer d'appeler le contrôleur s'il a une méthode dédiée
+        if hasattr(self.contract_ctrl, 'generer_document_police'):
+            try:
+                from PySide6.QtGui import QDesktopServices
+                from PySide6.QtCore import QUrl
+
+                path = self.contract_ctrl.generer_document_police(contract_id)
+                if path:
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+                    return
+            except Exception as e:
+                QMessageBox.critical(
+                    self, "Erreur", f"Erreur génération PDF : {e}"
+                )
+                return
+
+        QMessageBox.information(
+            self, "PDF",
+            f"Génération PDF pour la police {police}\n"
+            f"(méthode 'generer_document_police' à implémenter dans le contrôleur)"
+        )
+
+    def _record_payment(self, c: dict):
+        """Ouvre le dialogue d'enregistrement de paiement"""
+        police = c.get('numero_police', 'N/A')
+        contract_id = c.get('id')
+
+        try:
+            from addons.Automobiles.views.payment_dialog import PaymentDialog
+            dialog = PaymentDialog(contract_id, self.contract_ctrl, self)
+            if dialog.exec() == QDialog.Accepted:
+                self.load_data()
+                QMessageBox.information(self, "Succès", "Paiement enregistré")
+        except ImportError:
+            QMessageBox.information(
+                self, "Paiement",
+                f"Enregistrement du paiement pour la police {police}\n"
+                f"(dialogue PaymentDialog à créer)"
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", str(e))
+
+    def _copy_to_clipboard(self, text: str):
+        """Copie dans le presse-papier"""
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(str(text))
+        QMessageBox.information(self, "Copié", f"'{text}' copié dans le presse-papier")
+
+    # ═══════════════════════════════════════════════════════════════════
+    # ÉCHÉANCES
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _update_expiring_table(self):
+        """Remplit l'onglet Échéances avec les contrats < 30 jours"""
+        if not hasattr(self, 'expiring_table'):
+            return
+
+        today = datetime.now().date()
+        rows = []
+        for c in self.filtered_contracts:
+            date_fin = c.get('date_fin')
+            if not date_fin or date_fin == '-':
+                continue
+            try:
+                end = datetime.strptime(date_fin, "%d/%m/%Y").date()
+                delta = (end - today).days
+                if 0 <= delta <= 30:
+                    rows.append((c, delta))
+            except (ValueError, TypeError):
+                continue
+
+        rows.sort(key=lambda x: x[1])
+
+        self.expiring_table.setRowCount(len(rows))
+        for i, (c, delta) in enumerate(rows):
+            self.expiring_table.setItem(
+                i, 0, QTableWidgetItem(c.get('numero_police', '-'))
+            )
+            self.expiring_table.setItem(
+                i, 1, QTableWidgetItem(c.get('owner_name', '-'))
+            )
+            self.expiring_table.setItem(
+                i, 2, QTableWidgetItem(c.get('date_fin', '-'))
+            )
+
+            days_item = QTableWidgetItem(f"{delta} jours")
+            if delta <= 7:
+                days_item.setForeground(QColor("#dc2626"))
+            elif delta <= 15:
+                days_item.setForeground(QColor("#ea580c"))
+            self.expiring_table.setItem(i, 3, days_item)
+
+            btn = QPushButton()
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setFixedSize(32, 28)
+            btn.setIcon(qta.icon('fa5s.redo', color='#16a34a'))
+            btn.setIconSize(QSize(14, 14))
+            btn.setToolTip("Renouveler")
+            btn.setStyleSheet("""
+                QPushButton {
+                    background: transparent; border: 1px solid #e2e8f0;
+                    border-radius: 6px;
+                }
+                QPushButton:hover { background: #f1f5f9; border-color: #cbd5e1; }
+                QPushButton:pressed { background: #e2e8f0; }
+            """)
+            btn.clicked.connect(
+                lambda checked=False, contract=c: self.on_renew_contract(contract)
+            )
+            wrap = QWidget()
+            wl = QHBoxLayout(wrap)
+            wl.setContentsMargins(4, 6, 4, 6)
+            wl.setAlignment(Qt.AlignCenter)
+            wl.addWidget(btn)
+            self.expiring_table.setCellWidget(i, 4, wrap)

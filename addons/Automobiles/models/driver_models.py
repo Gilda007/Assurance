@@ -21,6 +21,11 @@ class Driver(Base):
     email = Column(String(100))
     adresse = Column(Text)
     ville = Column(String(100))
+
+
+    # --- NIU (non obligatoire pour un chauffeur) ---
+    num_contribuable = Column(String(100))
+
     
     # --- PERMIS DE CONDUIRE ---
     cat_permis = Column(String(20), nullable=False)
@@ -39,10 +44,14 @@ class Driver(Base):
     
     # --- RELATION AVEC LES VÉHICULES ---
     vehicles = relationship("Vehicle", back_populates="driver", foreign_keys="[Vehicle.driver_id]")
+    assure_id = Column(Integer, ForeignKey('assures.id'), nullable=True)
+    assure = relationship("Assure", back_populates="drivers")
     
     # --- RELATION AVEC LES CONTRATS ---
     contract_id = Column(Integer, ForeignKey('contrats.id'), nullable=True)
     contract = relationship("Contrat", back_populates="drivers")
+
+    
     
     # --- TRAÇABILITÉ ---
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -65,11 +74,13 @@ class Driver(Base):
             "email": self.email,
             "adresse": self.adresse,
             "ville": self.ville,
+            "num_contribuable": self.num_contribuable,
             "cat_permis": self.cat_permis,
             "num_permis": self.num_permis,
             "date_permis": self.date_permis.strftime("%Y-%m-%d") if self.date_permis else None,
             "code_chauffeur": self.code_chauffeur,
             "specialite": self.specialite,
             "annees_experience": self.annees_experience,
-            "subscriber_id": self.subscriber_id
+            "subscriber_id": self.subscriber_id,
+            "assure_id": self.assure_id,
         }

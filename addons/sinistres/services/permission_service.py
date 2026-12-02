@@ -36,9 +36,10 @@ class PermissionService(BaseService):
             self.cache_roles.clear()
 
 
-    def init_default_roles(self) -> int:
+    def init_default_roles(self, created_by: int = None) -> int:
         """Initialise les rôles et permissions par défaut"""
         try:
+            actor_id = self._resolve_audit_user_id(created_by)
             nb_crees = 0
             
             for role_code, perms_dict in DEFAULT_PERMISSIONS.items():
@@ -46,7 +47,8 @@ class PermissionService(BaseService):
                 role = self.session.query(LometaRole).filter(
                     LometaRole.code == role_code
                 ).first()
-                
+
+                role_is_new = role is None
                 if not role:
                     role = LometaRole(
                         code=role_code,
@@ -54,6 +56,7 @@ class PermissionService(BaseService):
                         niveau=self._get_role_niveau(role_code),
                         est_systeme=True,
                         est_actif=True,
+                        created_by=actor_id,
                     )
                     self.session.add(role)
                     self.session.flush()
@@ -67,19 +70,22 @@ class PermissionService(BaseService):
                         perm = self.session.query(LometaPermission).filter(
                             LometaPermission.code == perm_code
                         ).first()
-                        
+
+                        permission_is_new = perm is None
                         if not perm:
                             perm = LometaPermission(
                                 code=perm_code,
                                 ressource=ressource,
                                 action=action,
                                 autorise=True,
+                                created_by=actor_id,
                             )
                             self.session.add(perm)
                             self.session.flush()
-                        
-                        # Lier si pas déjà fait
-                        if perm not in role.permissions:
+
+                        # Ne pas rétablir les permissions explicitement retirées.
+                        should_assign = role_is_new or permission_is_new
+                        if should_assign and perm not in role.permissions:
                             role.permissions.append(perm)
             
             self.session.commit()
@@ -87,6 +93,18 @@ class PermissionService(BaseService):
         except Exception as e:
             self.session.rollback()
             raise e
+
+    def _resolve_audit_user_id(self, utilisateur_id: int = None) -> int:
+        """Garantit un créateur valide pour les modèles audités."""
+        if utilisateur_id:
+            return utilisateur_id
+
+        from addons.Parametres.models.models import User
+
+        first_user_id = self.session.query(User.id).order_by(User.id).first()
+        if first_user_id:
+            return first_user_id[0]
+        raise ValueError("Un utilisateur doit exister pour initialiser les rôles et permissions")
     
     def _get_role_niveau(self, role_code: str) -> int:
         """Retourne le niveau hiérarchique d'un rôle"""
@@ -214,7 +232,7 @@ class PermissionService(BaseService):
                 branche=branche,
                 date_debut=datetime.utcnow(),
                 est_actif=True,
-                created_by=assigned_by,
+                created_by=self._resolve_audit_user_id(assigned_by or utilisateur_id),
             )
             
             self.session.add(user_role)
@@ -397,12 +415,14 @@ class PermissionService(BaseService):
         role_code: str,
         resource: str,
         action: str,
+        created_by: int = None,
     ) -> bool:
         """Ajoute une permission à un rôle"""
         try:
             role = self.get_role(role_code)
             if not role:
                 return False
+            actor_id = self._resolve_audit_user_id(created_by or role.created_by)
             
             perm_code = f"{role_code}:{resource}:{action}"
             
@@ -416,6 +436,7 @@ class PermissionService(BaseService):
                     ressource=resource,
                     action=action,
                     autorise=True,
+                    created_by=actor_id,
                 )
                 self.session.add(perm)
                 self.session.flush()

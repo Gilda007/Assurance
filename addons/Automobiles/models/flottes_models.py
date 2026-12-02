@@ -53,6 +53,7 @@ class Fleet(Base):
     owner = relationship("Contact", back_populates="fleets")
     contract = relationship("Contrat", back_populates="fleet")
     compagnie = relationship("Compagnie", foreign_keys=[assureur], backref="fleets")
+    avenants = relationship("ContratAvenant", back_populates="fleet", foreign_keys="ContratAvenant.fleet_id")
 
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, onupdate=datetime.now)
@@ -102,7 +103,8 @@ class Fleet(Base):
     def recalculer_totaux_depuis_vehicules(self):
         """
         Recalcule tous les totaux de la flotte à partir des véhicules associés.
-        Utilise les champs amt_fleet_*_val des véhicules.
+        Utilise les relations de garanties et les montants réellement stockés
+        sur les véhicules.
         """
         if not self.vehicles:
             self.total_rc = 0
@@ -115,6 +117,7 @@ class Fleet(Base):
             self.total_dta = 0
             self.total_ipt = 0
             self.total_pttc = 0
+            self.total_prime_nette = 0
             return
         
         total_rc = 0
@@ -127,20 +130,24 @@ class Fleet(Base):
         total_dta = 0
         total_ipt = 0
         total_pttc = 0
+        total_prime_nette = 0
         
         for vehicle in self.vehicles:
             # Vérifier si le véhicule est actif et associé à cette flotte
             if vehicle.fleet_id == self.id and vehicle.is_active:
-                total_rc += vehicle.amt_fleet_rc_val or 0
-                total_dr += vehicle.amt_fleet_dr_val or 0
-                total_vol += vehicle.amt_fleet_vol_val or 0
-                total_vb += vehicle.amt_fleet_vb_val or 0
-                total_in += vehicle.amt_fleet_in_val or 0
-                total_bris += vehicle.amt_fleet_bris_val or 0
-                total_ar += vehicle.amt_fleet_ar_val or 0
-                total_dta += vehicle.amt_fleet_dta_val or 0
-                total_ipt += vehicle.amt_fleet_ipt_val or 0
-                total_pttc += vehicle.total_fleet_amount or 0
+                guarantees = vehicle.fleet_guarantees or vehicle.guarantees
+                if guarantees:
+                    total_rc += guarantees.rc or 0
+                    total_dr += guarantees.dr or 0
+                    total_vol += guarantees.vol or 0
+                    total_vb += guarantees.vb or 0
+                    total_in += guarantees.in_garantie or 0
+                    total_bris += guarantees.bris or 0
+                    total_ar += guarantees.ar or 0
+                    total_dta += guarantees.dta or 0
+                    total_ipt += guarantees.ipt or 0
+                total_pttc += vehicle.pttc or 0
+                total_prime_nette += vehicle.prime_nette or 0
         
         self.total_rc = total_rc
         self.total_dr = total_dr
@@ -152,6 +159,7 @@ class Fleet(Base):
         self.total_dta = total_dta
         self.total_ipt = total_ipt
         self.total_pttc = total_pttc
+        self.total_prime_nette = total_prime_nette
 
     def __repr__(self):
         return f"<Fleet(nom='{self.nom_flotte}', code='{self.code_flotte}', vehicles={self.nombre_vehicules})>"

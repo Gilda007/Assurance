@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Numeric
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from core.database import Base
@@ -59,6 +59,16 @@ class AutomobileTarif(Base):
     surprime_1 = Column(Float, default=0.0)
     surprime_2 = Column(Float, default=0.0)
     is_active = Column(Boolean, default=True, nullable=True)
+
+    mt_rc   = Column(Numeric(15, 2), default=0.0, nullable=False)  # RC - décès
+    mt_dr   = Column(Numeric(15, 2), default=0.0, nullable=False)  # Défense & Recours
+    mt_vol  = Column(Numeric(15, 2), default=0.0, nullable=False)  # Vol
+    mt_vb   = Column(Numeric(15, 2), default=0.0, nullable=False)  # Vol Braquage
+    mt_in   = Column(Numeric(15, 2), default=0.0, nullable=False)  # Incendie
+    mt_bris = Column(Numeric(15, 2), default=0.0, nullable=False)  # Bris de Glace
+    mt_ar   = Column(Numeric(15, 2), default=0.0, nullable=False)  # Accidents de Revers
+    mt_dta  = Column(Numeric(15, 2), default=0.0, nullable=False)  # DTA
+    mt_ipt  = Column(Numeric(15, 2), default=0.0, nullable=False)  # IPT (décès/invalidité)
 
     # --- BLOC DE TRAÇABILITÉ ---
     created_at = Column(DateTime, default=datetime.now)

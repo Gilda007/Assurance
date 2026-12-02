@@ -1637,192 +1637,6 @@ class VehicleActionsWidget(QWidget):
 # VEHICLE DATES DIALOG
 # ============================================================================
 
-# class VehicleDatesDialog(QDialog):
-#     """Dialogue pour modifier les dates d'un véhicule"""
-    
-#     def __init__(self, vehicle, parent=None):
-#         super().__init__(parent)
-#         self.vehicle = vehicle
-#         self.setWindowTitle(f"Dates du contrat - {vehicle.get('immatriculation', 'Véhicule')}")
-#         self.setMinimumSize(450, 350)
-#         self.setModal(True)
-#         self.setStyleSheet(STYLESHEET)
-        
-#         self.setup_ui()
-#         self.load_dates()
-    
-#     def setup_ui(self):
-#         layout = QVBoxLayout(self)
-#         layout.setSpacing(16)
-#         layout.setContentsMargins(20, 20, 20, 20)
-        
-#         # En-tête
-#         header = QFrame()
-#         header.setStyleSheet(f"""
-#             background: {AppColors.PRIMARY_LIGHT};
-#             border-radius: 10px;
-#         """)
-#         header_layout = QHBoxLayout(header)
-#         header_layout.setContentsMargins(15, 12, 15, 12)
-        
-#         info = QLabel(f" {self.vehicle.get('immatriculation')} - {self.vehicle.get('marque')} {self.vehicle.get('modele')}")
-#         info.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {AppColors.PRIMARY_DARK};")
-#         header_layout.addWidget(info)
-#         layout.addWidget(header)
-        
-#         # Formulaire
-#         form_group = QGroupBox("Paramètres du contrat")
-#         form_layout = QGridLayout(form_group)
-#         form_layout.setSpacing(15)
-#         form_layout.setContentsMargins(15, 20, 15, 15)
-        
-#         # Date début
-#         form_layout.addWidget(QLabel("Date de début :"), 0, 0)
-#         self.date_debut = QDateEdit()
-#         self.date_debut.setCalendarPopup(True)
-#         self.date_debut.setDisplayFormat("dd/MM/yyyy")
-#         self.date_debut.dateChanged.connect(self.update_calculations)
-#         form_layout.addWidget(self.date_debut, 0, 1)
-        
-#         # Date fin
-#         form_layout.addWidget(QLabel("Date de fin :"), 1, 0)
-#         self.date_fin = QDateEdit()
-#         self.date_fin.setCalendarPopup(True)
-#         self.date_fin.setDisplayFormat("dd/MM/yyyy")
-#         self.date_fin.dateChanged.connect(self.update_calculations)
-#         form_layout.addWidget(self.date_fin, 1, 1)
-        
-#         # Séparateur
-#         line = QFrame()
-#         line.setFrameShape(QFrame.HLine)
-#         line.setFrameShadow(QFrame.Sunken)
-#         line.setStyleSheet(f"background-color: {AppColors.BORDER};")
-#         form_layout.addWidget(line, 2, 0, 1, 2)
-        
-#         # Durée calculée
-#         form_layout.addWidget(QLabel("âDurée :"), 3, 0)
-#         self.duree_label = QLabel("365 jours")
-#         self.duree_label.setStyleSheet(f"font-weight: bold; color: {AppColors.PRIMARY}; font-size: 14px;")
-#         form_layout.addWidget(self.duree_label, 3, 1)
-        
-#         # Statut
-#         form_layout.addWidget(QLabel("Statut :"), 4, 0)
-#         self.statut_label = QLabel("En Circulation")
-#         self.statut_label.setStyleSheet(f"font-weight: bold;")
-#         form_layout.addWidget(self.statut_label, 4, 1)
-        
-#         # Prorata
-#         form_layout.addWidget(QLabel("Prorata :"), 5, 0)
-#         self.prorata_label = QLabel("100%")
-#         self.prorata_label.setStyleSheet(f"color: {AppColors.SUCCESS}; font-weight: bold;")
-#         form_layout.addWidget(self.prorata_label, 5, 1)
-        
-#         layout.addWidget(form_group)
-        
-#         # Boutons
-#         btn_layout = QHBoxLayout()
-#         btn_layout.addStretch()
-        
-#         cancel_btn = QPushButton("Annuler")
-#         cancel_btn.setProperty("class", "BtnSecondary")
-#         cancel_btn.setFixedSize(120, 35)
-#         cancel_btn.clicked.connect(self.reject)
-        
-#         save_btn = QPushButton("Sauvegarder")
-#         save_btn.setProperty("class", "BtnSuccess")
-#         save_btn.setFixedSize(120, 35)
-#         save_btn.clicked.connect(self.accept)
-        
-#         btn_layout.addWidget(cancel_btn)
-#         btn_layout.addWidget(save_btn)
-#         layout.addLayout(btn_layout)
-    
-#     def load_dates(self):
-#         """Charge les dates existantes du véhicule"""
-#         date_debut = self.vehicle.get('date_debut')
-#         if date_debut:
-#             if isinstance(date_debut, QDate):
-#                 self.date_debut.setDate(date_debut)
-#             elif isinstance(date_debut, datetime):
-#                 self.date_debut.setDate(QDate(date_debut.year, date_debut.month, date_debut.day))
-#             elif isinstance(date_debut, str):
-#                 try:
-#                     d = datetime.strptime(date_debut, "%Y-%m-%d")
-#                     self.date_debut.setDate(QDate(d.year, d.month, d.day))
-#                 except:
-#                     self.date_debut.setDate(QDate.currentDate())
-#         else:
-#             self.date_debut.setDate(QDate.currentDate())
-        
-#         date_fin = self.vehicle.get('date_fin')
-#         if date_fin:
-#             if isinstance(date_fin, QDate):
-#                 self.date_fin.setDate(date_fin)
-#             elif isinstance(date_fin, datetime):
-#                 self.date_fin.setDate(QDate(date_fin.year, date_fin.month, date_fin.day))
-#             elif isinstance(date_fin, str):
-#                 try:
-#                     d = datetime.strptime(date_fin, "%Y-%m-%d")
-#                     self.date_fin.setDate(QDate(d.year, d.month, d.day))
-#                 except:
-#                     self.date_fin.setDate(QDate.currentDate().addYears(1))
-#         else:
-#             self.date_fin.setDate(QDate.currentDate().addYears(1))
-        
-#         self.update_calculations()
-    
-#     def update_calculations(self):
-#         """Calcule et affiche la durée, le statut et le prorata"""
-#         debut = self.date_debut.date()
-#         fin = self.date_fin.date()
-        
-#         if fin >= debut:
-#             jours = (debut.daysTo(fin))+1
-#             self.duree_label.setText(f"{jours} jours ({jours/30:.1f} mois)")
-            
-#             prorata = (jours / 365.0) * 100
-#             self.prorata_label.setText(f"{prorata:.1f}% de la prime annuelle")
-            
-#             today = QDate.currentDate()
-#             if fin < today:
-#                 self.statut_label.setText("Expiré")
-#                 self.statut_label.setStyleSheet(f"color: {AppColors.DANGER}; font-weight: bold;")
-#             elif debut > today:
-#                 self.statut_label.setText("à venir")
-#                 self.statut_label.setStyleSheet(f"color: {AppColors.WARNING}; font-weight: bold;")
-#             else:
-#                 self.statut_label.setText(" En Circulation")
-#                 self.statut_label.setStyleSheet(f"color: {AppColors.SUCCESS}; font-weight: bold;")
-#         else:
-#             self.duree_label.setText("Date de fin invalide")
-#             self.prorata_label.setText("0%")
-#             self.statut_label.setText("âInvalide")
-#             self.statut_label.setStyleSheet(f"color: {AppColors.DANGER}; font-weight: bold;")
-    
-#     def get_dates(self):
-#         """Retourne les dates sélectionnées"""
-#         debut = self.date_debut.date().toPython()
-#         fin = self.date_fin.date().toPython()
-#         jours = (self.date_debut.date().daysTo(self.date_fin.date())) + 1
-#         prorata = jours / 365.0 if jours > 0 else 0
-        
-#         today = datetime.now().date()
-#         if fin < today:
-#             statut = "Expiré"
-#         elif debut > today:
-#             statut = "à venir"
-#         else:
-#             statut = "En Circulation"
-        
-#         return {
-#             'date_debut': debut,
-#             'date_fin': fin,
-#             'nbr_jour': jours,
-#             'prorata': prorata,
-#             'statut': statut
-#         }
-
-
 class VehicleDatesDialog(QDialog):
     """Dialogue pour modifier les dates d'un véhicule"""
     
@@ -2765,6 +2579,7 @@ class FleetImportAdvancedDialog(QDialog):
         
         # Initialiser les totaux
         garanties_keys = ['rc', 'dr', 'vol', 'vb', 'incendie', 'bris_glace', 'ar', 'dta', 'ipt']
+        # garanties_keys = ['rc', 'dr', 'vol', 'vb', 'incendie', 'bris_glace', 'ar', 'dta', 'ipt', 'vignette']
         selected_totals = {key: 0.0 for key in garanties_keys}
         reductions_amount = {key: 0.0 for key in garanties_keys}
         reduction_percentages = {key: [] for key in garanties_keys}
@@ -2822,7 +2637,7 @@ class FleetImportAdvancedDialog(QDialog):
                 total_accessoires += vehicle.get('accessoires', 0)
                 total_asac += vehicle.get('asac', 0)
                 total_carte_rose += vehicle.get('carte_rose', 0)
-                total_vignette += vehicle.get('vignette', 0)
+                total_vignette += vehicle.get('droit_timbre', 0)
                 base_tva = total_prime_nette + total_accessoires + total_asac
                 total_tva = base_tva * 0.1925
                 total_pttc = total_prime_nette + total_accessoires + total_asac + total_tva + total_vignette + total_carte_rose
@@ -3350,7 +3165,7 @@ class FleetImportAdvancedDialog(QDialog):
         """Affiche une prévisualisation et demande confirmation"""
         
         preview_dialog = QDialog(self)
-        preview_dialog.setWindowTitle("ðŸ“‹ Prévisualisation des données")
+        preview_dialog.setWindowTitle("Prévisualisation des données")
         preview_dialog.setModal(True)
         preview_dialog.setMinimumSize(900, 600)
         
@@ -3383,14 +3198,14 @@ class FleetImportAdvancedDialog(QDialog):
         
         preview_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         preview_table.setAlternatingRowColors(True)
-        layout.addWidget(QLabel(f"ðŸ“Š {len(df)} lignes trouvées"))
+        layout.addWidget(QLabel(f" {len(df)} lignes trouvées"))
         layout.addWidget(preview_table)
         
         # Boutons
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
         
-        cancel_btn = QPushButton("âŒ Annuler")
+        cancel_btn = QPushButton(" Annuler")
         cancel_btn.clicked.connect(preview_dialog.reject)
         
         confirm_btn = QPushButton(" Confirmer l'import")
@@ -3507,6 +3322,7 @@ class FleetImportAdvancedDialog(QDialog):
                 prime_brute_from_file = values.get('Prime brute', 0)
                 prime_nette_from_file = values.get('Prime nette', 0)
                 reductions_from_file = values.get('Réductions', 0)
+                droit_timbre_from_file = values.get('Droit de Timbre Automobile', 0)
                 
                 #  Si les valeurs du fichier sont valides, les utiliser, sinon utiliser les calculs
                 # Si prime_brute_from_file > 0, c'est qu'elle vient du fichier
@@ -3524,6 +3340,9 @@ class FleetImportAdvancedDialog(QDialog):
                     reductions = reductions_from_file
                 else:
                     reductions = 0
+
+                if droit_timbre_from_file > 0:
+                    droit_timbre = droit_timbre_from_file
                 
                 vehicle = {
                     'id': idx + 1,
@@ -3547,11 +3366,11 @@ class FleetImportAdvancedDialog(QDialog):
                     'prime_brute': prime_brute,
                     'reductions': reductions,
                     'prime_nette': prime_nette,
-                    'droit_timbre': values.get('Droit de Timbre Automobile', 0),
+                    'droit_timbre': droit_timbre,
                     'accessoires': 0,
                     'asac': 0,
                     'carte_rose': 0,
-                    'vignette': 0,
+                    'vignette': droit_timbre,
                     'tva': 0,
                     'pttc': 0,
                     'status': 'loaded',
@@ -3599,6 +3418,8 @@ class FleetImportAdvancedDialog(QDialog):
                 errors.append("Puissance négative")
             if vehicle.get('places', 0) <= 0:
                 errors.append("Nombre de places invalide")
+            if vehicle.get("Droit de Timbre Automobile", 0) < 0:
+                errors.append("Droit de timbre négatif")
             
             # Vérifier les garanties
             garanties = vehicle.get('garanties', {})
@@ -3615,16 +3436,16 @@ class FleetImportAdvancedDialog(QDialog):
         
         # Afficher les erreurs de validation
         if invalid_count > 0:
-            error_msg = f"âš ï¸ {invalid_count} véhicule(s) ont des erreurs:\n\n"
+            error_msg = f"¸ {invalid_count} véhicule(s) ont des erreurs:\n\n"
             for v in self.vehicles_data:
                 if not v.get('valid', True):
                     errors = v.get('validation_errors', [])
-                    error_msg += f"â€¢ {v.get('immatriculation', 'N/A')}: {', '.join(errors)}\n"
+                    error_msg += f"{v.get('immatriculation', 'N/A')}: {', '.join(errors)}\n"
                     if len(error_msg) > 1000:
                         error_msg += "...\n"
                         break
             
-            QMessageBox.warning(self, "âš ï¸ Erreurs de validation", error_msg)
+            QMessageBox.warning(self, " Erreurs de validation", error_msg)
         
         return invalid_count
 

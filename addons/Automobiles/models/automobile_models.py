@@ -403,9 +403,16 @@ class Vehicle(Base):
     has_remorque = Column(Boolean, default=False)
     remorque_inflammable = Column(Boolean, default=False)
     remorque_immat = Column(String(50))
+    remorque_chassis = Column(String(100), nullable=True)
+    remorque_valeur = Column(Integer, default=0)
     double_commande = Column(Boolean, default=False)
     engin_portuaire = Column(Boolean, default=False)
     rc_eleves = Column(Boolean, default=False)  # Responsabilité Civile Élèves (auto-école)
+
+    licence_dta = Column(Boolean, default=False)
+    licence_dta_numero = Column(String(50), nullable=True)
+    licence_transport = Column(Boolean, default=False)
+    licence_transport_numero = Column(String(50), nullable=True)
     
     # --- CODES ET LIBELLÉS ---
     code_tarif = Column(String(50))
@@ -469,6 +476,7 @@ class Vehicle(Base):
     sinistres = relationship("Sinistre", back_populates="vehicule", cascade="all, delete-orphan")
     interventions = relationship("Intervention", back_populates="vehicule", cascade="all, delete-orphan")
     # --- PROPRIÉTÉS POUR LA COMPATIBILITÉ (ACCÈS DIRECT AUX VALEURS) ---
+    avenants = relationship("ContratAvenant", back_populates="vehicle", foreign_keys="ContratAvenant.vehicle_id")
 
     
     @property

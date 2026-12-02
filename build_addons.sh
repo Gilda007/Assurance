@@ -19,7 +19,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$SCRIPT_DIR"
 ADDONS_SRC="$PROJECT_ROOT/addons"
-DIST_ROOT="$PROJECT_ROOT/dist_secure"
+DIST_ROOT="$PROJECT_ROOT/dist"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -49,7 +49,7 @@ command -v "$PYTHON" >/dev/null 2>&1 || export PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null || die "python3 introuvable"
 
 DIST_DIR=$(find "$DIST_ROOT" -maxdepth 1 -type d -name "*.dist" 2>/dev/null | head -n1)
-[ -z "$DIST_DIR" ] && die "Aucun dist_secure/*.dist. Lancez build_windows.sh d'abord."
+[ -z "$DIST_DIR" ] && die "Aucun distbil/*.dist. Lancez build_windows.sh d'abord."
 DIST_DIR_ABS="$(cd "$(dirname "$DIST_DIR")" && pwd)/$(basename "$DIST_DIR")"
 
 # ============================================================

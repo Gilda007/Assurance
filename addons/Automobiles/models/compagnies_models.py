@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Float
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from core.database import Base
@@ -15,6 +15,16 @@ class Compagnie(Base):
     num_debut = Column(String(20))
     num_fin = Column(String(20))
     is_active = Column(Boolean, default=True, nullable=False)
+
+    red_rc   = Column(Float, default=0.0, nullable=False)
+    red_dr   = Column(Float, default=0.0, nullable=False)
+    red_vol  = Column(Float, default=0.0, nullable=False)
+    red_vb   = Column(Float, default=0.0, nullable=False)
+    red_in   = Column(Float, default=0.0, nullable=False)
+    red_bris = Column(Float, default=0.0, nullable=False)
+    red_ar   = Column(Float, default=0.0, nullable=False)
+    red_dta  = Column(Float, default=0.0, nullable=False)
+    red_ipt  = Column(Float, default=0.0, nullable=False)
 
     # --- BLOC DE TRAÇABILITÉ ---
     # --- TRAÇABILITÉ EN ENTIER (ID) ---

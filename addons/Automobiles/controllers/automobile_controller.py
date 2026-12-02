@@ -8,6 +8,7 @@ from addons.Automobiles.models.contact_models import Contact
 from addons.Automobiles.models.compagnies_models import Compagnie
 from addons.Automobiles.models.automobile_models import Vehicle, AuditVehicleLog
 from addons.Automobiles.controllers.contract_controller import ContractController
+from addons.Automobiles.controllers.avenant_controller import AvenantController
 from PySide6.QtWidgets import QFileDialog
 from core.workers.query_cache import query_cache
 from datetime import date, datetime
@@ -42,6 +43,7 @@ class VehicleController:
     def __init__(self, session: Session):
         self.session = session
         self.contract_ctrl = ContractController(self.session)
+        self.avenants = AvenantController(self.session, current_user_id=1)
         self._vehicle_cache = {} 
     
     def __enter__(self):
@@ -2661,6 +2663,7 @@ class VehicleController:
                 selectinload(Vehicle.fleet),
                 selectinload(Vehicle.contract)
             ).filter(Vehicle.id == vehicle_id).first()
+            print(f"DEBUG: Vehicle loaded: {vehicle}")
             if not vehicle:
                 return None
 

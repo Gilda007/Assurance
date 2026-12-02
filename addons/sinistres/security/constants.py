@@ -60,6 +60,17 @@ class Resources:
     ROLE = "role"
     ECRITURE = "ecriture"
     COMPTABILITE = "comptabilite"
+    AUTO_CONTACT = "auto_contact"
+    AUTO_VEHICLE = "auto_vehicle"
+    AUTO_COMPANY = "auto_company"
+    AUTO_CONTRACT = "auto_contract"
+    AUTO_PAYMENT = "auto_payment"
+    AUTO_FLEET = "auto_fleet"
+    AUTO_REPORT = "auto_report"
+    AUTO_AUDIT = "auto_audit"
+    AUTO_SINISTRE = "auto_sinistre"
+    AUTO_EXPERTISE = "auto_expertise"
+    AUTO_GARAGE = "auto_garage"
     
     ALL = [
         SINISTRE, DOMMAGE, TIERS, EXPERTISE, EXPERT, AVOCAT,
@@ -67,6 +78,9 @@ class Resources:
         BENEFICIAIRE, BANQUE, COMPTE_BANCAIRE, NOTE_CREDIT,
         DOCUMENT, TACHE, NOTIFICATION, REFERENTIEL,
         UTILISATEUR, ROLE, ECRITURE, COMPTABILITE,
+        AUTO_CONTACT, AUTO_VEHICLE, AUTO_COMPANY, AUTO_CONTRACT,
+        AUTO_PAYMENT, AUTO_FLEET, AUTO_REPORT, AUTO_AUDIT,
+        AUTO_SINISTRE, AUTO_EXPERTISE, AUTO_GARAGE,
     ]
 
 
@@ -174,3 +188,75 @@ DEFAULT_PERMISSIONS = {
         Resources.COMPTABILITE: [Actions.READ],
     },
 }
+
+
+# Permissions du module Automobile. Elles partagent les rôles gérés par le
+# module Sinistres, mais leurs ressources restent distinctes.
+AUTOMOBILE_DEFAULT_PERMISSIONS = {
+    Roles.ADMIN: {
+        Resources.AUTO_CONTACT: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.EXPORT],
+        Resources.AUTO_VEHICLE: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.EXPORT],
+        Resources.AUTO_COMPANY: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.EXPORT],
+        Resources.AUTO_CONTRACT: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.EXPORT],
+        Resources.AUTO_PAYMENT: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.EXPORT, Actions.PAY],
+        Resources.AUTO_FLEET: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.EXPORT],
+        Resources.AUTO_REPORT: [Actions.READ, Actions.CREATE, Actions.EXPORT],
+        Resources.AUTO_AUDIT: [Actions.READ, Actions.EXPORT],
+        Resources.AUTO_SINISTRE: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.VALIDATE, Actions.CLOSE],
+        Resources.AUTO_EXPERTISE: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.VALIDATE],
+        Resources.AUTO_GARAGE: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.DELETE, Actions.VALIDATE],
+    },
+    Roles.GESTIONNAIRE: {
+        Resources.AUTO_CONTACT: [Actions.CREATE, Actions.READ, Actions.UPDATE],
+        Resources.AUTO_VEHICLE: [Actions.CREATE, Actions.READ, Actions.UPDATE],
+        Resources.AUTO_COMPANY: [Actions.READ],
+        Resources.AUTO_CONTRACT: [Actions.CREATE, Actions.READ, Actions.UPDATE],
+        Resources.AUTO_PAYMENT: [Actions.CREATE, Actions.READ, Actions.UPDATE],
+        Resources.AUTO_FLEET: [Actions.CREATE, Actions.READ, Actions.UPDATE],
+        Resources.AUTO_REPORT: [Actions.READ, Actions.CREATE, Actions.EXPORT],
+        Resources.AUTO_SINISTRE: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.CLOSE],
+        Resources.AUTO_EXPERTISE: [Actions.CREATE, Actions.READ, Actions.UPDATE],
+        Resources.AUTO_GARAGE: [Actions.CREATE, Actions.READ, Actions.UPDATE],
+    },
+    Roles.RESPONSABLE: {
+        Resources.AUTO_CONTACT: [Actions.READ],
+        Resources.AUTO_VEHICLE: [Actions.READ],
+        Resources.AUTO_COMPANY: [Actions.READ],
+        Resources.AUTO_CONTRACT: [Actions.READ],
+        Resources.AUTO_PAYMENT: [Actions.READ],
+        Resources.AUTO_FLEET: [Actions.READ],
+        Resources.AUTO_REPORT: [Actions.READ, Actions.EXPORT],
+        Resources.AUTO_AUDIT: [Actions.READ],
+        Resources.AUTO_SINISTRE: [Actions.READ, Actions.VALIDATE, Actions.CLOSE],
+        Resources.AUTO_EXPERTISE: [Actions.READ, Actions.VALIDATE],
+        Resources.AUTO_GARAGE: [Actions.READ, Actions.VALIDATE],
+    },
+    Roles.COMPTABLE: {
+        Resources.AUTO_CONTRACT: [Actions.READ],
+        Resources.AUTO_PAYMENT: [Actions.CREATE, Actions.READ, Actions.UPDATE, Actions.PAY],
+        Resources.AUTO_REPORT: [Actions.READ, Actions.EXPORT],
+        Resources.AUTO_SINISTRE: [Actions.READ],
+    },
+    Roles.EXPERT: {
+        Resources.AUTO_VEHICLE: [Actions.READ],
+        Resources.AUTO_SINISTRE: [Actions.READ],
+        Resources.AUTO_EXPERTISE: [Actions.READ, Actions.UPDATE],
+        Resources.AUTO_GARAGE: [Actions.READ],
+    },
+    Roles.LECTEUR: {
+        Resources.AUTO_CONTACT: [Actions.READ],
+        Resources.AUTO_VEHICLE: [Actions.READ],
+        Resources.AUTO_COMPANY: [Actions.READ],
+        Resources.AUTO_CONTRACT: [Actions.READ],
+        Resources.AUTO_PAYMENT: [Actions.READ],
+        Resources.AUTO_FLEET: [Actions.READ],
+        Resources.AUTO_REPORT: [Actions.READ],
+        Resources.AUTO_AUDIT: [Actions.READ],
+        Resources.AUTO_SINISTRE: [Actions.READ],
+        Resources.AUTO_EXPERTISE: [Actions.READ],
+        Resources.AUTO_GARAGE: [Actions.READ],
+    },
+}
+
+for _role_code, _resource_permissions in AUTOMOBILE_DEFAULT_PERMISSIONS.items():
+    DEFAULT_PERMISSIONS[_role_code].update(_resource_permissions)

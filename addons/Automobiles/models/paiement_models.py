@@ -78,6 +78,9 @@ class Paiement(Base):
     # --- RELATIONS ---
     contrat = relationship("Contrat", back_populates="paiements")
     caissier = relationship("User", foreign_keys=[caissier_id])
+        # Lien vers l'avenant (si le paiement concerne une prime additionnelle d'avenant)
+    avenant_id = Column(Integer, ForeignKey('automobile_contrat_avenants.id'), nullable=True)
+    avenant = relationship("ContratAvenant", back_populates="paiements", foreign_keys=[avenant_id])
     
     def __init__(self, **kwargs):
         super().__init__(**kwargs)

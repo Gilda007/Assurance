@@ -2,6 +2,7 @@
 
 import os
 import json
+import importlib
 import importlib.util
 from core.logger import logger
 from core.base_module import BaseModule
@@ -429,11 +430,16 @@ class AddonLoader:
         # ✅ En mode compilé, vérification allégée
         if COMPILED_MODE:
             logger.info("   🔒 Mode compilé: vérification d'intégrité allégée")
-            # Vérifier que les fichiers essentiels existent
-            essential_files = ['main_ui.py', 'manifest.json', 'certificate.json']
+            essential_files = ['manifest.json', 'certificate.json']
             for file in essential_files:
                 if not (module_path / file).exists():
                     return False, f"Fichier essentiel manquant: {file}"
+            has_main_ui = (module_path / "main_ui.py").exists()
+            has_native_main_ui = any(module_path.glob("main_ui*.so")) or any(
+                module_path.glob("main_ui*.pyd")
+            )
+            if not has_main_ui and not has_native_main_ui:
+                return False, "Fichier essentiel manquant: main_ui.py ou module natif main_ui"
             return True, "Mode compilé - vérification allégée"
         
         # ... (reste du code de vérification d'intégrité pour le mode développement)
@@ -598,6 +604,9 @@ class AddonLoader:
         logger.info(f"--- DÉBUT DU CHARGEMENT DES MODULES ---")
         logger.info(f"Recherche dans : {addons_path}")
         logger.info(f"Mode compilé: {COMPILED_MODE}")
+        addons_parent = str(addons_path.parent)
+        if addons_parent not in sys.path:
+            sys.path.insert(0, addons_parent)
 
         self.last_certificate_status = []
         loaded_instances = []
@@ -870,17 +879,17 @@ class AddonLoader:
         """Charge une instance du module."""
         try:
             module_file = folder_path / "main_ui.py"
-            if not module_file.exists():
-                logger.warning(f"  ! Manquant : main_ui.py dans {folder_name}")
-                return None
-
             module_name = f"addons.{folder_name}.main_ui"
-            spec = importlib.util.spec_from_file_location(module_name, module_file)
-            if spec is None:
-                return None
-            
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
+            if module_file.exists():
+                spec = importlib.util.spec_from_file_location(module_name, module_file)
+                if spec is None or spec.loader is None:
+                    logger.warning(f"  ! Impossible de charger main_ui.py dans {folder_name}")
+                    return None
+
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+            else:
+                module = importlib.import_module(module_name)
             logger.info(f"  > Importation réussie : {module_name}")
 
             for name, obj in vars(module).items():

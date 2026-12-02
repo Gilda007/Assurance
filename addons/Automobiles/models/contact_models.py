@@ -143,6 +143,8 @@ class Contact(Base):
     contracts = relationship("Contrat", lazy="selectin", back_populates="owner", cascade="all, delete-orphan")
     sinistres = relationship("Sinistre", back_populates="client")
 
+    assures = relationship("Assure", back_populates="subscriber", cascade="all, delete-orphan")
+
     # --- TRAÇABILITÉ ---
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
